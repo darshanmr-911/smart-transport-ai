@@ -140,6 +140,17 @@ class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: colorScheme,
+      textTheme: const TextTheme(
+        bodyLarge: TextStyle(color: Color(0xFFF1F5F9)),
+        bodyMedium: TextStyle(color: Color(0xFFF1F5F9)),
+        bodySmall: TextStyle(color: Color(0xFFCBD5E1)),
+        titleLarge: TextStyle(color: Color(0xFFF8FAFC)),
+        titleMedium: TextStyle(color: Color(0xFFF1F5F9)),
+        titleSmall: TextStyle(color: Color(0xFFF1F5F9)),
+        labelLarge: TextStyle(color: Color(0xFFF1F5F9)),
+        labelMedium: TextStyle(color: Color(0xFFE2E8F0)),
+        labelSmall: TextStyle(color: Color(0xFFCBD5E1)),
+      ),
       scaffoldBackgroundColor: background,
       appBarTheme: const AppBarTheme(
         centerTitle: false,
@@ -170,6 +181,7 @@ class AppTheme {
         side: const BorderSide(color: border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         labelStyle: const TextStyle(
+          color: Color(0xFFE2E8F0),
           fontWeight: FontWeight.w600,
           fontSize: 12.5,
         ),
