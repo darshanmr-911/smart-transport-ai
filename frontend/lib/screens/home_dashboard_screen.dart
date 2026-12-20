@@ -5,7 +5,6 @@ import '../core/utils/formatters.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
-import 'module_placeholder_screen.dart';
 
 class DashboardModuleItem {
   const DashboardModuleItem({
@@ -129,16 +128,8 @@ class HomeDashboardScreen extends StatelessWidget {
   }
 
   void _navigateToModule(BuildContext context, DashboardModuleItem item) {
-    final Widget destination;
-    if (moduleBuilder != null) {
-      destination = moduleBuilder!(context, item.routeName);
-    } else {
-      destination = ModulePlaceholderScreen(
-        title: item.title,
-        subtitle: item.subtitle,
-        icon: item.icon,
-      );
-    }
+    if (moduleBuilder == null) return;
+    final destination = moduleBuilder!(context, item.routeName);
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => destination),
     );
