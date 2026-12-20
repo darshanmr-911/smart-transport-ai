@@ -13,7 +13,7 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-from .models import DepotChoices, DepotFleet, LiveBusOccupancy, PassengerRecord
+from transport.models import DepotChoices, DepotFleet, LiveBusOccupancy, PassengerRecord
 
 MONTH_ABBR = [
     "",
