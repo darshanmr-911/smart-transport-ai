@@ -1,0 +1,161 @@
+# Smart Transport AI
+
+**AI-Based Dynamic Public Transportation Demand Prediction and Route Recommendation**
+
+Smart Transport AI is a full-stack public transit intelligence platform built for **Ramanagara** and **Harohalli** KSRTC depots. It combines a **Django + Django REST Framework + Scikit-Learn** backend with a responsive **Flutter (Material 3, Android & Web)** frontend to forecast route-level ridership (Shakthi vs Non-Shakthi), model festival and weather surges, monitor live bus occupancy, generate automatic operational alerts, recommend extra bus allocations and inter-depot bus transfers, and export formatted **PDF** and **Excel** reports.
+
+---
+
+## Workspace Structure
+
+```text
+smart-transport-ai/
+├── data/
+│   ├── Ramanagara_Depot_Monthly_Passenger_Data_Apr2025_Oct2026.xlsx   # 19 months, 88 routes, 1,672 rows
+│   └── Harohalli_Depot_Monthly_Passenger_Data_Apr2025_Aug2026.xlsx    # 17 months, 55 routes,   935 rows
+├── backend/                                                           # Django + DRF + Scikit-Learn ML Engine
+│   ├── manage.py
+│   ├── requirements.txt
+│   ├── smart_transport/                                               # Django project settings & root URLs
+│   └── transport/                                                     # Models, ML engine, API views, PDF/Excel reports
+└── frontend/                                                          # Flutter Material 3 App (Android & Web)
+    ├── pubspec.yaml
+    ├── lib/
+    │   ├── core/                                                      # Theme, formatters, reusable badges & filters
+    │   ├── data/services/                                             # REST API client
+    │   ├── providers/                                                 # Global depot, weather & period state
+    │   └── screens/                                                   # Home dashboard + 8 transit intelligence modules
+    └── test/
+```
+
+---
+
+## Datasets Overview (2,607 Total Records)
+
+| Depot | Time Span | Scheduled Routes | Total Rows | Service Types |
+| :--- | :--- | :---: | :---: | :--- |
+| **Ramanagara** | Apr 2025 – Oct 2026 (19 months) | 88 | 1,672 | Express, Ordinary, City, Ashwamedha |
+| **Harohalli** | Apr 2025 – Aug 2026 (17 months) | 55 | 935 | Express, Ordinary |
+| **Combined** | **Apr 2025 – Oct 2026** | **143** | **2,607** | **Intra-State & Inter-State** |
+
+Each row captures `Month`, `Year`, `Month_No`, `SI_NO`, `SCCH_NO`, `From`, `To`, `Route`, `Service_Type`, `Inter_Intra`, `Shakthi` (women free-travel scheme ridership), `Non_Shakthi` (paid ridership), `Total`, `Route_Group` / `Event_Group`, `Festivals_Events`, and `Data_Type`.
+
+---
+
+## Core Capabilities
+
+1. **Monthly Passenger Demand Calendar:** 12-month forecast grid with interactive month selection, `fl_chart` daily demand bars (peak days highlighted), **Shakthi vs Non-Shakthi** pie distribution, available depot buses, and additional buses needed.
+2. **Events & Festivals Surge Predictor:** Predicts ridership surge %, affected routes, and extra bus requirements for **Mysuru Dasara & Bombe Habba**, **Deepavali**, **Ugadi**, **Makara Sankranti**, **Christmas**, **New Year**, **Bengaluru & Ramanagara Karaga**, **Harohalli & Kanakapura Maramma Jathre**, and **University/Inter-College Sports Events**.
+3. **Route-Wise Demand Prediction:** Per-route AI forecasts classified with `Low`, `Medium`, `High`, and `Very High` badges, filterable by depot, service type, demand level, and route search.
+4. **Depot Fleet Management:** Tracks `Total`, `Operating`, `Available`, `Maintenance`, `Breakdown`, and `Reserved` buses alongside a visual chart comparing deployable fleet capacity against AI-predicted peak bus requirements.
+5. **AI Allocation & Inter-Depot Transfers:** Prioritized extra-bus route recommendations (`Priority 1 - Critical` to `Priority 3 - Moderate`) plus tactical inter-depot bus transfer plans between **Harohalli** and **Ramanagara**.
+6. **Live Crowd & Occupancy Monitoring:** Real-time 50-seat capacity tracking (`Normal`, `High`, `Overloaded`) with a one-click **Simulate Live Crowd** telemetry refresh endpoint.
+7. **Weather-Based Demand Adjustment:** Global weather selector (`Normal`, `Heavy Rain`, `Extreme Heat`, `Bad Weather`) dynamically adjusting ridership predictions, turnaround penalties, and expected route delay warnings.
+8. **Automatic Operational Alerts:** Auto-generated alerts when predicted demand exceeds operating capacity, live buses exceed 50-passenger capacity, major festivals approach, or severe weather is active.
+9. **Downloadable PDF & Excel Reports:** Export **Monthly**, **Yearly**, **Peak-Day**, **Route-Wise**, and **Bus Utilization** reports as styled **PDF** (`reportlab`) and **Excel `.xlsx`** (`openpyxl`) files with live in-app preview tables.
+
+---
+
+## Prerequisites
+
+- **Python** 3.11+ (tested with Python 3.14)
+- **Flutter SDK** 3.x+ (with Web / Chrome and/or Android SDK)
+
+---
+
+## 1. Backend Setup & Run Instructions (`backend/`)
+
+From the repository root:
+
+```bash
+# 1. Create and activate the virtual environment inside backend/.venv
+python3 -m venv backend/.venv
+source backend/.venv/bin/activate
+
+# 2. Install Python dependencies
+pip install -r backend/requirements.txt
+
+# 3. Apply SQLite database migrations
+python backend/manage.py migrate
+
+# 4. Load all 2,607 depot rows + seed default fleet & live bus occupancy
+python backend/manage.py load_depot_data
+
+# 5. Start the Django REST API server on port 8000
+python backend/manage.py runserver 0.0.0.0:8000
+```
+
+### Verify Backend Health & Unit Tests
+
+```bash
+python backend/manage.py check
+python backend/manage.py test transport
+curl http://127.0.0.1:8000/api/health/
+```
+
+---
+
+## 2. REST API Endpoints Reference
+
+Base URL: `http://127.0.0.1:8000/api` (or `http://10.0.2.2:8000/api` from Android Emulator)
+
+| Method | Endpoint | Description |
+| :---: | :--- | :--- |
+| `GET` | `/api/health/` | Service health check |
+| `GET` | `/api/dashboard/?depot=All&weather=Normal&year=2026&month=10` | Executive KPIs & weather advisory |
+| `GET` | `/api/calendar/?depot=All&weather=Normal&year=2026&month=10` | 12-month grid + selected month daily & Shakthi breakdown |
+| `GET` | `/api/events/?depot=All&weather=Normal&year=2026` | Festival & event surge % + extra bus recommendations |
+| `GET` | `/api/routes/?depot=All&service_type=All&weather=Normal&search=` | Route-wise AI demand predictions & badges |
+| `GET` | `/api/fleet/?depot=All&weather=Normal&year=2026&month=10` | Depot fleet breakdown vs AI required peak buses |
+| `PATCH` | `/api/fleet/<Ramanagara\|Harohalli>/` | Update depot fleet counts |
+| `GET` | `/api/recommendations/?depot=All&weather=Normal&year=2026&month=10` | Extra bus priority list & inter-depot transfer plans |
+| `GET` | `/api/occupancy/?depot=All&status=All` | Live 50-seat bus occupancy list & summary |
+| `POST` | `/api/occupancy/simulate/` | Simulate live passenger crowd fluctuations |
+| `GET` | `/api/alerts/?depot=All&weather=Normal&year=2026&month=10` | Auto-generated capacity, crowd, festival & weather alerts |
+| `GET` | `/api/reports/?report_type=monthly&depot=All&year=2026&month=10` | JSON summary & row preview for any report type |
+| `GET` | `/api/reports/export/?report_type=monthly&format=pdf` | Download report (`report_type`: `monthly`, `yearly`, `peak_day`, `route_wise`, `bus_utilization`; `format`: `pdf` or `excel`) |
+
+---
+
+## 3. Frontend Setup & Run Instructions (`frontend/`)
+
+Open a second terminal while the Django backend is running on port `8000`:
+
+```bash
+cd frontend
+
+# 1. Fetch Flutter packages
+flutter pub get
+
+# 2. Run static analysis & widget tests
+flutter analyze
+flutter test
+
+# 3. Run on Web (Chrome)
+flutter run -d chrome
+
+# 4. Or run on an Android Emulator / Connected Device
+flutter run -d android
+```
+
+> **Tip for Physical Android Devices:** Tap the **API Endpoint icon** (top-right of the **Smart Transport AI** AppBar) to enter your machine's LAN IP (e.g. `http://192.168.1.10:8000/api`). Web defaults automatically to `http://127.0.0.1:8000/api` and Android Emulator defaults to `http://10.0.2.2:8000/api`.
+
+---
+
+## 4. End-to-End Demo Walkthrough
+
+1. **Home Dashboard & Depot/Weather Switching:**
+   - Launch the app to view the **Smart Transport AI** dashboard.
+   - Switch between **All Depots**, **Ramanagara**, and **Harohalli** at the top and toggle **Weather Demand Adjustment** from `Normal` to `Heavy Rain` or `Bad Weather`—watch the predicted ridership, required peak buses, and delay advisory banner update dynamically.
+2. **Demand Calendar:**
+   - Open **Demand Calendar** to browse the 12-month forecast grid (including AI-extrapolated future months like Nov–Dec 2026). Tap **Oct 2026** or **Jun 2026** to inspect the **Shakthi vs Non-Shakthi** pie chart, daily ridership bar chart with highlighted crimson peak days, and extra buses needed.
+3. **Events & Festivals:**
+   - Open **Events & Festivals** to compare surge percentages across **Mysuru Dasara**, **Deepavali**, **Harohalli Maramma Jathre**, **Karaga**, **Ugadi**, **Sankranti**, and **University Sports** events, along with affected schedules (`SCCH_NO`) and extra bus allocations.
+4. **Route Analytics:**
+   - Open **Route Analytics**, filter by `Express` or `Ordinary`, filter by `Very High` demand badges, or search `MYSURU` / `BANASHANKARI` / `KANAKAPURA`.
+5. **Fleet Management & AI Recommendations:**
+   - Inspect **Fleet Management** to compare operating and deployable buses against AI-predicted demand, then open **AI Recommendations** to review ranked route headways and **Harohalli ↔ Ramanagara** inter-depot bus transfer recommendations.
+6. **Live Occupancy Simulation & Alerts:**
+   - Open **Live Occupancy** and click **Simulate Live Crowd** to trigger real-time passenger updates across 50-seat buses (`Normal`, `High`, `Overloaded`), then check **Alerts** to review automatically generated overcrowding, capacity deficit, festival, and weather warnings.
+7. **Download PDF & Excel Reports:**
+   - Open **Reports**, switch across **Monthly Demand**, **Yearly Summary**, **Peak-Day & Surges**, **Route-Wise Forecast**, and **Bus Utilization**, preview the live data table, and click **Download PDF Report** or **Download Excel (.xlsx)**.
