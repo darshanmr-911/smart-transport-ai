@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
@@ -153,17 +154,17 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                           const SizedBox(width: 8),
                           FilledButton.icon(
                             onPressed: _isSimulating ? null : _simulateCrowd,
-                            icon: _isSimulating
-                                ? const SizedBox(
-                                    width: 15,
-                                    height: 15,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(Icons.bolt_rounded, size: 18),
-                            label: const Text('Simulate Live Crowd'),
+                            icon: Icon(
+                              _isSimulating
+                                  ? Icons.directions_bus_filled_rounded
+                                  : Icons.bolt_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _isSimulating
+                                  ? 'Simulating...'
+                                  : 'Simulate Live Crowd',
+                            ),
                           ),
                         ],
                       ),
@@ -180,6 +181,7 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                             StatusBadge(
                               label: 'Overloaded: ${summary['overloaded_count']}',
                               compact: true,
+                              pulse: ((summary['overloaded_count'] as num?)?.toInt() ?? 0) > 0,
                             ),
                             StatusBadge(
                               label: 'High: ${summary['high_count']}',
@@ -201,7 +203,9 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                 ),
                 Expanded(
                   child: _isLoading && _occupancyData == null
-                      ? const Center(child: CircularProgressIndicator())
+                      ? const BusLoadingWidget(
+                          message: 'Streaming live bus crowd telemetry...',
+                        )
                       : _error != null && _occupancyData == null
                           ? Center(child: Text('Error: $_error'))
                           : buses.isEmpty
@@ -287,11 +291,18 @@ class _LiveBusOccupancyCard extends StatelessWidget {
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 9,
-                backgroundColor: const Color(0xFFE2E8F0),
-                valueColor: AlwaysStoppedAnimation<Color>(barColor),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: progress),
+                duration: const Duration(milliseconds: 550),
+                curve: Curves.easeOutCubic,
+                builder: (context, animatedProgress, _) {
+                  return LinearProgressIndicator(
+                    value: animatedProgress,
+                    minHeight: 9,
+                    backgroundColor: const Color(0xFFE2E8F0),
+                    valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                  );
+                },
               ),
             ),
             const SizedBox(height: 6),

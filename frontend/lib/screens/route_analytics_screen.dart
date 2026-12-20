@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/utils/formatters.dart';
+import '../core/widgets/animated_counter_text.dart';
+import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
@@ -216,7 +218,9 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
                 ),
                 Expanded(
                   child: _isLoading && _routesData == null
-                      ? const Center(child: CircularProgressIndicator())
+                      ? const BusLoadingWidget(
+                          message: 'Analyzing route-wise passenger demand...',
+                        )
                       : _error != null && _routesData == null
                           ? Center(child: Text('Error: $_error'))
                           : filteredRoutes.isEmpty
@@ -253,7 +257,7 @@ class _RoutePredictionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final badge = (route['demand_badge'] as String?) ?? 'Medium';
-    final total = AppFormatters.number(route['predicted_total'] as num?);
+    final totalNum = (route['predicted_total'] as num?)?.toInt() ?? 0;
     final shakthi = AppFormatters.number(route['shakthi'] as num?);
     final nonShakthi = AppFormatters.number(route['non_shakthi'] as num?);
     final peakDaily = AppFormatters.number(route['peak_day_demand'] as num?);
@@ -312,7 +316,13 @@ class _RoutePredictionTile extends StatelessWidget {
               spacing: 18,
               runSpacing: 8,
               children: [
-                _RouteMetric('Predicted Monthly', '$total pax', bold: true),
+                _RouteMetric(
+                  'Predicted Monthly',
+                  '',
+                  numericValue: totalNum,
+                  suffix: ' pax',
+                  bold: true,
+                ),
                 _RouteMetric('Shakthi / Paid', '$shakthi / $nonShakthi'),
                 _RouteMetric('Peak Daily', '$peakDaily pax'),
                 _RouteMetric(
@@ -333,17 +343,26 @@ class _RouteMetric extends StatelessWidget {
   const _RouteMetric(
     this.label,
     this.value, {
+    this.numericValue,
+    this.suffix = '',
     this.bold = false,
     this.highlight = false,
   });
 
   final String label;
   final String value;
+  final num? numericValue;
+  final String suffix;
   final bool bold;
   final bool highlight;
 
   @override
   Widget build(BuildContext context) {
+    final textStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: bold || highlight ? FontWeight.w800 : FontWeight.w600,
+      color: highlight ? const Color(0xFFC62828) : const Color(0xFF0F172A),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -351,14 +370,14 @@ class _RouteMetric extends StatelessWidget {
           label,
           style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: bold || highlight ? FontWeight.w800 : FontWeight.w600,
-            color: highlight ? const Color(0xFFC62828) : const Color(0xFF0F172A),
-          ),
-        ),
+        if (numericValue != null)
+          AnimatedCounterText(
+            value: numericValue!,
+            suffix: suffix,
+            style: textStyle,
+          )
+        else
+          Text(value, style: textStyle),
       ],
     );
   }

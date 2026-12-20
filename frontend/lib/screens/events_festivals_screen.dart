@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/utils/formatters.dart';
+import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
@@ -87,9 +88,8 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                     ),
                     const SizedBox(height: 14),
                     if (_isLoading && _eventsPayload == null)
-                      const Padding(
-                        padding: EdgeInsets.all(40),
-                        child: Center(child: CircularProgressIndicator()),
+                      const BusLoadingWidget(
+                        message: 'Predicting festival & jathre ridership surges...',
                       )
                     else if (_error != null && _eventsPayload == null)
                       Card(
@@ -158,6 +158,8 @@ class _EventSurgeChartCard extends StatelessWidget {
             SizedBox(
               height: 190,
               child: BarChart(
+                duration: const Duration(milliseconds: 650),
+                curve: Curves.easeOutCubic,
                 BarChartData(
                   alignment: BarChartAlignment.spaceAround,
                   borderData: FlBorderData(show: false),

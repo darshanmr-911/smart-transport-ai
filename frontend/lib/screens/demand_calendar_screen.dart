@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/utils/formatters.dart';
+import '../core/widgets/animated_counter_text.dart';
+import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
@@ -124,9 +126,8 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                     ),
                     const SizedBox(height: 12),
                     if (_isLoading && _calendarData == null)
-                      const Padding(
-                        padding: EdgeInsets.all(40),
-                        child: Center(child: CircularProgressIndicator()),
+                      const BusLoadingWidget(
+                        message: 'Forecasting 12-month passenger demand...',
                       )
                     else if (_error != null && _calendarData == null)
                       Card(
@@ -178,7 +179,14 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                       ),
                       if (detail != null) ...[
                         const SizedBox(height: 20),
-                        _SelectedMonthDetailCard(detail: detail),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 350),
+                          switchInCurve: Curves.easeOutCubic,
+                          child: _SelectedMonthDetailCard(
+                            key: ValueKey('${detail['year']}-${detail['month_no']}'),
+                            detail: detail,
+                          ),
+                        ),
                       ],
                     ],
                   ],
@@ -281,7 +289,7 @@ class _MonthGridTile extends StatelessWidget {
 }
 
 class _SelectedMonthDetailCard extends StatelessWidget {
-  const _SelectedMonthDetailCard({required this.detail});
+  const _SelectedMonthDetailCard({super.key, required this.detail});
 
   final Map<String, dynamic> detail;
 
@@ -334,19 +342,19 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                   children: [
                     _DetailStatBox(
                       title: 'Total Demand',
-                      value: AppFormatters.number(total),
+                      numericValue: total,
                       subtitle: 'Avg ${AppFormatters.number(detail['average_daily'] as num?)} / day',
                       accent: AppTheme.primaryBlue,
                     ),
                     _DetailStatBox(
                       title: 'Shakthi Scheme',
-                      value: AppFormatters.number(shakthi),
+                      numericValue: shakthi,
                       subtitle: '${shakthiPct.toStringAsFixed(1)}% of total ridership',
                       accent: AppTheme.shakthiPink,
                     ),
                     _DetailStatBox(
                       title: 'Non-Shakthi Paid',
-                      value: AppFormatters.number(nonShakthi),
+                      numericValue: nonShakthi,
                       subtitle: '${nonShakthiPct.toStringAsFixed(1)}% of total ridership',
                       accent: AppTheme.nonShakthiBlue,
                     ),
@@ -358,7 +366,9 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                     ),
                     _DetailStatBox(
                       title: 'Additional Buses Needed',
-                      value: '+$additionalNeeded Buses',
+                      numericValue: additionalNeeded,
+                      valuePrefix: '+',
+                      valueSuffix: ' Buses',
                       subtitle: additionalNeeded > availableBuses
                           ? 'Inter-depot transfer recommended'
                           : 'Covered by depot spare fleet',
@@ -376,6 +386,8 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                       width: 110,
                       height: 110,
                       child: PieChart(
+                        duration: const Duration(milliseconds: 650),
+                        curve: Curves.easeOutCubic,
                         PieChartData(
                           centerSpaceRadius: 24,
                           sectionsSpace: 2,
@@ -479,6 +491,8 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                   SizedBox(
                     height: 210,
                     child: BarChart(
+                      duration: const Duration(milliseconds: 650),
+                      curve: Curves.easeOutCubic,
                       BarChartData(
                         alignment: BarChartAlignment.spaceAround,
                         borderData: FlBorderData(show: false),
@@ -605,18 +619,29 @@ class _SelectedMonthDetailCard extends StatelessWidget {
 class _DetailStatBox extends StatelessWidget {
   const _DetailStatBox({
     required this.title,
-    required this.value,
+    this.value,
+    this.numericValue,
+    this.valuePrefix = '',
+    this.valueSuffix = '',
     required this.subtitle,
     required this.accent,
   });
 
   final String title;
-  final String value;
+  final String? value;
+  final num? numericValue;
+  final String valuePrefix;
+  final String valueSuffix;
   final String subtitle;
   final Color accent;
 
   @override
   Widget build(BuildContext context) {
+    final valStyle = TextStyle(
+      fontSize: 15.5,
+      fontWeight: FontWeight.w800,
+      color: accent,
+    );
     return Container(
       width: 195,
       padding: const EdgeInsets.all(12),
@@ -633,14 +658,15 @@ class _DetailStatBox extends StatelessWidget {
             style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
           ),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w800,
-              color: accent,
-            ),
-          ),
+          if (numericValue != null)
+            AnimatedCounterText(
+              value: numericValue!,
+              prefix: valuePrefix,
+              suffix: valueSuffix,
+              style: valStyle,
+            )
+          else
+            Text(value ?? '', style: valStyle),
           const SizedBox(height: 2),
           Text(
             subtitle,

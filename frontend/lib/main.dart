@@ -12,15 +12,21 @@ import 'screens/home_dashboard_screen.dart';
 import 'screens/live_occupancy_screen.dart';
 import 'screens/reports_screen.dart';
 import 'screens/route_analytics_screen.dart';
+import 'screens/splash_loading_screen.dart';
 
 void main() {
   runApp(const SmartTransportApp());
 }
 
 class SmartTransportApp extends StatelessWidget {
-  const SmartTransportApp({super.key, this.autoFetchOnInit = true});
+  const SmartTransportApp({
+    super.key,
+    this.autoFetchOnInit = true,
+    this.splashDuration = const Duration(milliseconds: 1850),
+  });
 
   final bool autoFetchOnInit;
+  final Duration splashDuration;
 
   Widget _buildModuleScreen(BuildContext context, String routeName) {
     switch (routeName) {
@@ -53,7 +59,10 @@ class SmartTransportApp extends StatelessWidget {
         title: 'Smart Transport AI',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme(),
-        home: HomeDashboardScreen(moduleBuilder: _buildModuleScreen),
+        home: SplashLoadingScreen(
+          splashDuration: splashDuration,
+          child: HomeDashboardScreen(moduleBuilder: _buildModuleScreen),
+        ),
       ),
     );
   }

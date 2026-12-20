@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/utils/formatters.dart';
+import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
@@ -93,9 +94,8 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                     ),
                     const SizedBox(height: 14),
                     if (_isLoading && _recPayload == null)
-                      const Padding(
-                        padding: EdgeInsets.all(40),
-                        child: Center(child: CircularProgressIndicator()),
+                      const BusLoadingWidget(
+                        message: 'Computing AI bus allocations & depot transfers...',
                       )
                     else if (_error != null && _recPayload == null)
                       Card(

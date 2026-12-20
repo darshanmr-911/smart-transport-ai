@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/utils/formatters.dart';
+import '../core/widgets/animated_counter_text.dart';
+import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
@@ -90,9 +92,8 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
                     ),
                     const SizedBox(height: 14),
                     if (_isLoading && _fleetPayload == null)
-                      const Padding(
-                        padding: EdgeInsets.all(40),
-                        child: Center(child: CircularProgressIndicator()),
+                      const BusLoadingWidget(
+                        message: 'Evaluating depot fleet & bus readiness...',
                       )
                     else if (_error != null && _fleetPayload == null)
                       Card(
@@ -144,12 +145,12 @@ class _FleetSummaryGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
-      ('Total Fleet', '${summary['total_buses'] ?? 0}', Icons.directions_bus_rounded, const Color(0xFF0D47A1)),
-      ('Operating', '${summary['operating_buses'] ?? 0}', Icons.play_circle_fill_rounded, const Color(0xFF2E7D32)),
-      ('Available Spare', '${summary['available_buses'] ?? 0}', Icons.check_circle_rounded, const Color(0xFF00796B)),
-      ('Maintenance', '${summary['maintenance_buses'] ?? 0}', Icons.build_circle_rounded, const Color(0xFFEF6C00)),
-      ('Breakdown', '${summary['breakdown_buses'] ?? 0}', Icons.report_problem_rounded, const Color(0xFFC62828)),
-      ('Reserved', '${summary['reserved_buses'] ?? 0}', Icons.shield_rounded, const Color(0xFF6A1B9A)),
+      ('Total Fleet', (summary['total_buses'] as num?)?.toInt() ?? 0, Icons.directions_bus_rounded, const Color(0xFF0D47A1)),
+      ('Operating', (summary['operating_buses'] as num?)?.toInt() ?? 0, Icons.play_circle_fill_rounded, const Color(0xFF2E7D32)),
+      ('Available Spare', (summary['available_buses'] as num?)?.toInt() ?? 0, Icons.check_circle_rounded, const Color(0xFF00796B)),
+      ('Maintenance', (summary['maintenance_buses'] as num?)?.toInt() ?? 0, Icons.build_circle_rounded, const Color(0xFFEF6C00)),
+      ('Breakdown', (summary['breakdown_buses'] as num?)?.toInt() ?? 0, Icons.report_problem_rounded, const Color(0xFFC62828)),
+      ('Reserved', (summary['reserved_buses'] as num?)?.toInt() ?? 0, Icons.shield_rounded, const Color(0xFF6A1B9A)),
     ];
 
     return Wrap(
@@ -180,8 +181,8 @@ class _FleetSummaryGrid extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      val,
+                    AnimatedCounterText(
+                      value: val,
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -241,6 +242,8 @@ class _FleetVsDemandChartCard extends StatelessWidget {
             SizedBox(
               height: 200,
               child: BarChart(
+                duration: const Duration(milliseconds: 650),
+                curve: Curves.easeOutCubic,
                 BarChartData(
                   alignment: BarChartAlignment.spaceEvenly,
                   borderData: FlBorderData(show: false),

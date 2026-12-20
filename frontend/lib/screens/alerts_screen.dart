@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
@@ -157,7 +158,9 @@ class _AlertsScreenState extends State<AlertsScreen> {
                 ),
                 Expanded(
                   child: _isLoading && _alertsPayload == null
-                      ? const Center(child: CircularProgressIndicator())
+                      ? const BusLoadingWidget(
+                          message: 'Scanning fleet capacity, crowd & weather alerts...',
+                        )
                       : _error != null && _alertsPayload == null
                           ? Center(child: Text('Error: $_error'))
                           : filtered.isEmpty

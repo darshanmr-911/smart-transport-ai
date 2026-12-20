@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/animations/smooth_page_route.dart';
 import '../core/utils/formatters.dart';
+import '../core/widgets/animated_counter_text.dart';
+import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
@@ -24,7 +27,7 @@ class DashboardModuleItem {
   final String? Function(Map<String, dynamic> kpis)? badgeExtractor;
 }
 
-class HomeDashboardScreen extends StatelessWidget {
+class HomeDashboardScreen extends StatefulWidget {
   const HomeDashboardScreen({super.key, this.moduleBuilder});
 
   final Widget Function(BuildContext context, String routeName)? moduleBuilder;
@@ -36,7 +39,8 @@ class HomeDashboardScreen extends StatelessWidget {
       icon: Icons.calendar_month_rounded,
       accentColor: const Color(0xFF1565C0),
       routeName: '/calendar',
-      badgeExtractor: (kpis) => '${AppFormatters.compact(kpis['predicted_monthly_passengers'] as num?)} pax',
+      badgeExtractor: (kpis) =>
+          '${AppFormatters.compact(kpis['predicted_monthly_passengers'] as num?)} pax',
     ),
     DashboardModuleItem(
       title: 'Events & Festivals',
@@ -76,7 +80,8 @@ class HomeDashboardScreen extends StatelessWidget {
       icon: Icons.groups_rounded,
       accentColor: const Color(0xFFEF6C00),
       routeName: '/occupancy',
-      badgeExtractor: (kpis) => '${kpis['overloaded_live_buses'] ?? 0} overloaded',
+      badgeExtractor: (kpis) =>
+          '${kpis['overloaded_live_buses'] ?? 0} overloaded',
     ),
     DashboardModuleItem(
       title: 'Alerts',
@@ -95,6 +100,29 @@ class HomeDashboardScreen extends StatelessWidget {
       badgeExtractor: (_) => 'PDF / XLSX',
     ),
   ];
+
+  @override
+  State<HomeDashboardScreen> createState() => _HomeDashboardScreenState();
+}
+
+class _HomeDashboardScreenState extends State<HomeDashboardScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _staggerController;
+
+  @override
+  void initState() {
+    super.initState();
+    _staggerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _staggerController.dispose();
+    super.dispose();
+  }
 
   void _openApiConfigDialog(BuildContext context, TransportProvider provider) {
     final controller = TextEditingController(text: provider.api.baseUrl);
@@ -128,10 +156,10 @@ class HomeDashboardScreen extends StatelessWidget {
   }
 
   void _navigateToModule(BuildContext context, DashboardModuleItem item) {
-    if (moduleBuilder == null) return;
-    final destination = moduleBuilder!(context, item.routeName);
+    if (widget.moduleBuilder == null) return;
+    final destination = widget.moduleBuilder!(context, item.routeName);
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => destination),
+      SmoothSlideFadeRoute<void>(page: destination),
     );
   }
 
@@ -141,6 +169,7 @@ class HomeDashboardScreen extends StatelessWidget {
     final dashboard = provider.dashboardData;
     final kpis = (dashboard?['kpis'] as Map<String, dynamic>?) ?? {};
     final weatherInfo = (dashboard?['weather'] as Map<String, dynamic>?) ?? {};
+    final modules = HomeDashboardScreen.modules;
 
     return Scaffold(
       appBar: AppBar(
@@ -165,7 +194,8 @@ class HomeDashboardScreen extends StatelessWidget {
           IconButton(
             tooltip: 'Refresh Predictions',
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: provider.isLoadingDashboard ? null : provider.refreshDashboard,
+            onPressed:
+                provider.isLoadingDashboard ? null : provider.refreshDashboard,
           ),
         ],
       ),
@@ -183,10 +213,17 @@ class HomeDashboardScreen extends StatelessWidget {
                   children: [
                     const FilterHeaderBar(showWeather: true, showPeriod: true),
                     const SizedBox(height: 12),
-                    _WeatherAdvisoryBanner(
-                      condition: provider.selectedWeather,
-                      advisory: weatherInfo['advisory'] as String?,
-                      delayMins: (weatherInfo['expected_delay_mins'] as num?)?.toInt() ?? 0,
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      child: _WeatherAdvisoryBanner(
+                        key: ValueKey(provider.selectedWeather),
+                        condition: provider.selectedWeather,
+                        advisory: weatherInfo['advisory'] as String?,
+                        delayMins:
+                            (weatherInfo['expected_delay_mins'] as num?)
+                                    ?.toInt() ??
+                                0,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     if (provider.dashboardError != null && dashboard == null)
@@ -198,7 +235,9 @@ class HomeDashboardScreen extends StatelessWidget {
                     else
                       _ExecutiveKpiStrip(
                         kpis: kpis,
-                        monthLabel: (dashboard?['month_label'] as String?) ?? 'Oct-2026',
+                        monthLabel:
+                            (dashboard?['month_label'] as String?) ??
+                                'Oct-2026',
                         isLoading: provider.isLoadingDashboard,
                       ),
                     const SizedBox(height: 18),
@@ -228,7 +267,8 @@ class HomeDashboardScreen extends StatelessWidget {
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: modules.length,
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 2,
                             mainAxisSpacing: 12,
                             crossAxisSpacing: 12,
@@ -239,10 +279,35 @@ class HomeDashboardScreen extends StatelessWidget {
                             final chipText = kpis.isNotEmpty
                                 ? item.badgeExtractor?.call(kpis)
                                 : null;
-                            return _ModuleGridCard(
-                              item: item,
-                              chipText: chipText,
-                              onTap: () => _navigateToModule(context, item),
+
+                            final start = (index * 0.075).clamp(0.0, 0.65);
+                            final end = (start + 0.40).clamp(0.0, 1.0);
+                            final curvedAnim = CurvedAnimation(
+                              parent: _staggerController,
+                              curve: Interval(
+                                start,
+                                end,
+                                curve: Curves.easeOutCubic,
+                              ),
+                            );
+
+                            return AnimatedBuilder(
+                              animation: curvedAnim,
+                              builder: (context, child) {
+                                final v = curvedAnim.value;
+                                return Opacity(
+                                  opacity: v,
+                                  child: Transform.translate(
+                                    offset: Offset(0, 22 * (1 - v)),
+                                    child: child,
+                                  ),
+                                );
+                              },
+                              child: _ModuleGridCard(
+                                item: item,
+                                chipText: chipText,
+                                onTap: () => _navigateToModule(context, item),
+                              ),
                             );
                           },
                         );
@@ -261,6 +326,7 @@ class HomeDashboardScreen extends StatelessWidget {
 
 class _WeatherAdvisoryBanner extends StatelessWidget {
   const _WeatherAdvisoryBanner({
+    super.key,
     required this.condition,
     this.advisory,
     required this.delayMins,
@@ -273,9 +339,12 @@ class _WeatherAdvisoryBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAdverse = condition != 'Normal';
-    final bgColor = isAdverse ? const Color(0xFFFFF8E1) : const Color(0xFFE8F5E9);
-    final borderColor = isAdverse ? const Color(0xFFFFCC80) : const Color(0xFFA5D6A7);
-    final iconColor = isAdverse ? const Color(0xFFE65100) : const Color(0xFF2E7D32);
+    final bgColor =
+        isAdverse ? const Color(0xFFFFF8E1) : const Color(0xFFE8F5E9);
+    final borderColor =
+        isAdverse ? const Color(0xFFFFCC80) : const Color(0xFFA5D6A7);
+    final iconColor =
+        isAdverse ? const Color(0xFFE65100) : const Color(0xFF2E7D32);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -286,7 +355,11 @@ class _WeatherAdvisoryBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(FilterHeaderBar.weatherIcon(condition), color: iconColor, size: 22),
+          Icon(
+            FilterHeaderBar.weatherIcon(condition),
+            color: iconColor,
+            size: 22,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -294,7 +367,10 @@ class _WeatherAdvisoryBanner extends StatelessWidget {
                   (isAdverse
                       ? '$condition active: AI demand surge & delay buffer applied.'
                       : 'Normal weather conditions — schedules operating on regular headway.'),
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           if (delayMins > 0) ...[
@@ -334,7 +410,10 @@ class _BackendConnectionBanner extends StatelessWidget {
           Expanded(
             child: Text(
               'Waiting for Django API at $baseUrl. Start backend server and tap Retry.',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           TextButton.icon(
@@ -363,19 +442,21 @@ class _ExecutiveKpiStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     if (isLoading && kpis.isEmpty) {
       return const Card(
-        child: Padding(
-          padding: EdgeInsets.all(20),
-          child: Center(child: CircularProgressIndicator()),
+        child: BusLoadingWidget(
+          message: 'Analyzing passenger demand...',
+          compact: true,
         ),
       );
     }
 
-    final totalPax = AppFormatters.number(kpis['predicted_monthly_passengers'] as num?);
+    final totalPaxNum =
+        (kpis['predicted_monthly_passengers'] as num?)?.toInt() ?? 0;
     final shakthiPct = kpis['shakthi_share_pct'] ?? 0;
-    final peakDay = AppFormatters.number(kpis['peak_day_demand'] as num?);
-    final opBuses = kpis['operating_buses'] ?? 0;
-    final availBuses = kpis['available_buses'] ?? 0;
-    final extraBuses = kpis['additional_buses_needed'] ?? 0;
+    final peakDayNum = (kpis['peak_day_demand'] as num?)?.toInt() ?? 0;
+    final opBuses = (kpis['operating_buses'] as num?)?.toInt() ?? 0;
+    final availBuses = (kpis['available_buses'] as num?)?.toInt() ?? 0;
+    final extraBuses =
+        (kpis['additional_buses_needed'] as num?)?.toInt() ?? 0;
 
     return Card(
       child: Padding(
@@ -408,19 +489,20 @@ class _ExecutiveKpiStrip extends StatelessWidget {
               children: [
                 _MiniKpiTile(
                   label: 'Predicted Passengers',
-                  value: totalPax,
+                  numericValue: totalPaxNum,
                   sub: 'Shakthi Share: $shakthiPct%',
                   color: const Color(0xFF0D47A1),
                 ),
                 _MiniKpiTile(
                   label: 'Peak-Day Ridership',
-                  value: peakDay,
+                  numericValue: peakDayNum,
                   sub: 'Highest single-day load',
                   color: const Color(0xFFAD1457),
                 ),
                 _MiniKpiTile(
                   label: 'Fleet Operating / Spare',
-                  value: '$opBuses / $availBuses',
+                  numericValue: opBuses,
+                  valueSuffix: ' / $availBuses',
                   sub: 'Extra Needed: +$extraBuses buses',
                   color: const Color(0xFF00796B),
                 ),
@@ -436,13 +518,15 @@ class _ExecutiveKpiStrip extends StatelessWidget {
 class _MiniKpiTile extends StatelessWidget {
   const _MiniKpiTile({
     required this.label,
-    required this.value,
+    required this.numericValue,
+    this.valueSuffix = '',
     required this.sub,
     required this.color,
   });
 
   final String label;
-  final String value;
+  final num numericValue;
+  final String valueSuffix;
   final String sub;
   final Color color;
 
@@ -458,8 +542,9 @@ class _MiniKpiTile extends StatelessWidget {
             style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 2),
-          Text(
-            value,
+          AnimatedCounterText(
+            value: numericValue,
+            suffix: valueSuffix,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
@@ -476,7 +561,7 @@ class _MiniKpiTile extends StatelessWidget {
   }
 }
 
-class _ModuleGridCard extends StatelessWidget {
+class _ModuleGridCard extends StatefulWidget {
   const _ModuleGridCard({
     required this.item,
     required this.onTap,
@@ -488,73 +573,92 @@ class _ModuleGridCard extends StatelessWidget {
   final String? chipText;
 
   @override
+  State<_ModuleGridCard> createState() => _ModuleGridCardState();
+}
+
+class _ModuleGridCardState extends State<_ModuleGridCard> {
+  bool _isPressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: item.accentColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(item.icon, color: item.accentColor, size: 22),
-                  ),
-                  const Spacer(),
-                  if (chipText != null)
+    final item = widget.item;
+    return AnimatedScale(
+      scale: _isPressed ? 0.96 : 1.0,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOutCubic,
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTapDown: (_) => setState(() => _isPressed = true),
+          onTapCancel: () => setState(() => _isPressed = false),
+          onTapUp: (_) => setState(() => _isPressed = false),
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: item.accentColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                        chipText!,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: item.accentColor,
+                      child: Icon(item.icon, color: item.accentColor, size: 22),
+                    ),
+                    const Spacer(),
+                    if (widget.chipText != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          widget.chipText!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: item.accentColor,
+                          ),
                         ),
                       ),
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
                     ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                    const SizedBox(height: 3),
+                    Text(
+                      item.subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF64748B),
+                        height: 1.25,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    item.subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: Color(0xFF64748B),
-                      height: 1.25,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
