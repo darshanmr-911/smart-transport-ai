@@ -65,6 +65,7 @@ flutter:
 
   assets:
     - assets/images/ksrtc_bus.jpg
+    - assets/images/app_logo.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
