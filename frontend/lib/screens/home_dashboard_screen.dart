@@ -118,6 +118,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _staggerController;
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey _welcomeSectionKey = GlobalKey();
+  final GlobalKey _filterSectionKey = GlobalKey();
+  final GlobalKey _weatherSectionKey = GlobalKey();
+  final GlobalKey _forecastSectionKey = GlobalKey();
+  final GlobalKey _modulesSectionKey = GlobalKey();
+  final List<double> _snapOffsets = [0];
 
   @override
   void initState() {
@@ -172,6 +178,46 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     Navigator.of(context).push(SmoothSlideFadeRoute<void>(page: destination));
   }
 
+  void _refreshSnapOffsets() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final maxExtent = _scrollController.hasClients
+          ? _scrollController.position.maxScrollExtent
+          : 0.0;
+      final scrollOffset = _scrollController.hasClients
+          ? _scrollController.offset
+          : 0.0;
+      final welcomeObject = _welcomeSectionKey.currentContext
+          ?.findRenderObject();
+      final contentOriginY = welcomeObject is RenderBox
+          ? welcomeObject.localToGlobal(Offset.zero).dy
+          : 0.0;
+      final offsets = <double>[0];
+      for (final key in [
+        _filterSectionKey,
+        _weatherSectionKey,
+        _forecastSectionKey,
+        _modulesSectionKey,
+      ]) {
+        final renderObject = key.currentContext?.findRenderObject();
+        if (renderObject is RenderBox && renderObject.hasSize) {
+          offsets.add(
+            (renderObject.localToGlobal(Offset.zero).dy -
+                    contentOriginY +
+                    scrollOffset)
+                .clamp(0.0, maxExtent)
+                .toDouble(),
+          );
+        }
+      }
+      offsets.sort();
+      final uniqueOffsets = offsets.toSet().toList()..sort();
+      _snapOffsets
+        ..clear()
+        ..addAll(uniqueOffsets);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<TransportProvider>();
@@ -180,6 +226,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     final kpis = (dashboard?['kpis'] as Map<String, dynamic>?) ?? {};
     final weatherInfo = (dashboard?['weather'] as Map<String, dynamic>?) ?? {};
     final modules = HomeDashboardScreen.modules;
+    _refreshSnapOffsets();
 
     return Scaffold(
       appBar: AppBar(
@@ -237,71 +284,67 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               onRefresh: provider.refreshDashboard,
               child: SingleChildScrollView(
                 controller: _scrollController,
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
+                physics: _DashboardSectionSnapPhysics(
+                  snapOffsets: _snapOffsets,
+                  parent: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
                 ),
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    AnimatedBuilder(
-                      animation: _scrollController,
+                    KeyedSubtree(
+                      key: _welcomeSectionKey,
                       child: _DashboardWelcomeCard(
                         depot: provider.selectedDepotLabel,
                         isLoading: provider.isLoadingDashboard,
                       ),
-                      builder: (context, child) {
-                        final scrollOffset = _scrollController.hasClients
-                            ? _scrollController.offset
-                            : 0.0;
-                        final progress = (scrollOffset / 220)
-                            .clamp(0.0, 1.0)
-                            .toDouble();
-                        return Transform.translate(
-                          offset: Offset(
-                            0,
-                            scrollOffset.clamp(0.0, 100.0).toDouble() * 0.12,
-                          ),
-                          child: Transform.scale(
-                            alignment: Alignment.topCenter,
-                            scale: 1 - progress * 0.035,
-                            child: child,
-                          ),
-                        );
-                      },
                     ),
                     const SizedBox(height: 14),
-                    const FilterHeaderBar(showWeather: true, showPeriod: true),
-                    const SizedBox(height: 12),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      child: _WeatherAdvisoryBanner(
-                        key: ValueKey(provider.selectedWeather),
-                        condition: provider.selectedWeather,
-                        advisory: weatherInfo['advisory'] as String?,
-                        delayMins:
-                            (weatherInfo['expected_delay_mins'] as num?)
-                                ?.toInt() ??
-                            0,
+                    KeyedSubtree(
+                      key: _filterSectionKey,
+                      child: const FilterHeaderBar(
+                        showWeather: true,
+                        showPeriod: true,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (provider.dashboardError != null && dashboard == null)
-                      _BackendConnectionBanner(
-                        error: provider.dashboardError!,
-                        baseUrl: provider.api.baseUrl,
-                        onRetry: provider.refreshDashboard,
-                      )
-                    else
-                      _ExecutiveKpiStrip(
-                        kpis: kpis,
-                        monthLabel:
-                            (dashboard?['month_label'] as String?) ??
-                            'Oct-2026',
-                        isLoading: provider.isLoadingDashboard,
+                    KeyedSubtree(
+                      key: _weatherSectionKey,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: _WeatherAdvisoryBanner(
+                          key: ValueKey(provider.selectedWeather),
+                          condition: provider.selectedWeather,
+                          advisory: weatherInfo['advisory'] as String?,
+                          delayMins:
+                              (weatherInfo['expected_delay_mins'] as num?)
+                                  ?.toInt() ??
+                              0,
+                        ),
                       ),
-                    const SizedBox(height: 18),
+                    ),
+                    const SizedBox(height: 12),
+                    KeyedSubtree(
+                      key: _forecastSectionKey,
+                      child:
+                          provider.dashboardError != null && dashboard == null
+                          ? _BackendConnectionBanner(
+                              error: provider.dashboardError!,
+                              baseUrl: provider.api.baseUrl,
+                              onRetry: provider.refreshDashboard,
+                            )
+                          : _ExecutiveKpiStrip(
+                              kpis: kpis,
+                              monthLabel:
+                                  (dashboard?['month_label'] as String?) ??
+                                  'Oct-2026',
+                              isLoading: provider.isLoadingDashboard,
+                            ),
+                    ),
                     Row(
+                      key: _modulesSectionKey,
                       children: [
                         Text(
                           'AI Transit Intelligence Modules',
@@ -524,13 +567,26 @@ class _WeatherAdvisoryBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAdverse = condition != 'Normal';
-    final bgColor = isAdverse
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark
+        ? isAdverse
+              ? const Color(0xFF302719)
+              : const Color(0xFF1B3024)
+        : isAdverse
         ? const Color(0xFFFFF8E1)
         : const Color(0xFFE8F5E9);
-    final borderColor = isAdverse
+    final borderColor = isDark
+        ? isAdverse
+              ? const Color(0xFF795A2C)
+              : const Color(0xFF3F7652)
+        : isAdverse
         ? const Color(0xFFFFCC80)
         : const Color(0xFFA5D6A7);
-    final iconColor = isAdverse
+    final iconColor = isDark
+        ? isAdverse
+              ? const Color(0xFFFFC46B)
+              : const Color(0xFF8FE0A7)
+        : isAdverse
         ? const Color(0xFFE65100)
         : const Color(0xFF2E7D32);
 
@@ -555,9 +611,12 @@ class _WeatherAdvisoryBanner extends StatelessWidget {
                   (isAdverse
                       ? '$condition active: AI demand surge & delay buffer applied.'
                       : 'Normal weather conditions — schedules operating on regular headway.'),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
+                color: isDark
+                    ? const Color(0xFFE8F2EA)
+                    : const Color(0xFF26352A),
               ),
             ),
           ),
@@ -877,6 +936,72 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DashboardSectionSnapPhysics extends PageScrollPhysics {
+  const _DashboardSectionSnapPhysics({required this.snapOffsets, super.parent});
+
+  final List<double> snapOffsets;
+
+  double _targetPixels(ScrollMetrics position, double velocity) {
+    final offsets =
+        snapOffsets
+            .map(
+              (offset) =>
+                  offset.clamp(0.0, position.maxScrollExtent).toDouble(),
+            )
+            .toList()
+          ..sort();
+    if (velocity > 450) {
+      return offsets.firstWhere(
+        (offset) => offset > position.pixels + 1,
+        orElse: () => offsets.last,
+      );
+    }
+    if (velocity < -450) {
+      return offsets.reversed.firstWhere(
+        (offset) => offset < position.pixels - 1,
+        orElse: () => offsets.first,
+      );
+    }
+
+    return offsets.reduce(
+      (closest, offset) =>
+          (offset - position.pixels).abs() < (closest - position.pixels).abs()
+          ? offset
+          : closest,
+    );
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if (snapOffsets.isEmpty ||
+        (velocity <= 0 && position.pixels <= position.minScrollExtent) ||
+        (velocity >= 0 && position.pixels >= position.maxScrollExtent)) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+
+    final target = _targetPixels(position, velocity);
+    if (target == position.pixels) return null;
+    return ScrollSpringSimulation(
+      spring,
+      position.pixels,
+      target,
+      velocity,
+      tolerance: toleranceFor(position),
+    );
+  }
+
+  @override
+  _DashboardSectionSnapPhysics applyTo(ScrollPhysics? ancestor) {
+    return _DashboardSectionSnapPhysics(
+      snapOffsets: snapOffsets,
+      parent: buildParent(ancestor),
     );
   }
 }
