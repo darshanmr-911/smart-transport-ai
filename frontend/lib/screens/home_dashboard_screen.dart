@@ -1,0 +1,572 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../core/utils/formatters.dart';
+import '../core/widgets/filter_header_bar.dart';
+import '../core/widgets/status_badge.dart';
+import '../providers/transport_provider.dart';
+import 'module_placeholder_screen.dart';
+
+class DashboardModuleItem {
+  const DashboardModuleItem({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.accentColor,
+    required this.routeName,
+    this.badgeExtractor,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color accentColor;
+  final String routeName;
+  final String? Function(Map<String, dynamic> kpis)? badgeExtractor;
+}
+
+class HomeDashboardScreen extends StatelessWidget {
+  const HomeDashboardScreen({super.key, this.moduleBuilder});
+
+  final Widget Function(BuildContext context, String routeName)? moduleBuilder;
+
+  static final List<DashboardModuleItem> modules = [
+    DashboardModuleItem(
+      title: 'Demand Calendar',
+      subtitle: '12-month grid, Shakthi split & peak days',
+      icon: Icons.calendar_month_rounded,
+      accentColor: const Color(0xFF1565C0),
+      routeName: '/calendar',
+      badgeExtractor: (kpis) => '${AppFormatters.compact(kpis['predicted_monthly_passengers'] as num?)} pax',
+    ),
+    DashboardModuleItem(
+      title: 'Events & Festivals',
+      subtitle: 'Dasara, Deepavali, Jathres & surge %',
+      icon: Icons.festival_rounded,
+      accentColor: const Color(0xFFAD1457),
+      routeName: '/events',
+      badgeExtractor: (kpis) => '${kpis['upcoming_events_count'] ?? 9} events',
+    ),
+    DashboardModuleItem(
+      title: 'Route Analytics',
+      subtitle: 'Per-route AI predictions & demand badges',
+      icon: Icons.alt_route_rounded,
+      accentColor: const Color(0xFF00796B),
+      routeName: '/routes',
+      badgeExtractor: (kpis) => '${kpis['total_routes'] ?? 143} routes',
+    ),
+    DashboardModuleItem(
+      title: 'Fleet Management',
+      subtitle: 'Operating, available & maintenance buses',
+      icon: Icons.directions_bus_filled_rounded,
+      accentColor: const Color(0xFF283593),
+      routeName: '/fleet',
+      badgeExtractor: (kpis) => '${kpis['operating_buses'] ?? 143} active',
+    ),
+    DashboardModuleItem(
+      title: 'AI Recommendations',
+      subtitle: 'Extra buses, priority & depot transfers',
+      icon: Icons.auto_awesome_rounded,
+      accentColor: const Color(0xFF6A1B9A),
+      routeName: '/recommendations',
+      badgeExtractor: (kpis) => '+${kpis['additional_buses_needed'] ?? 0} buses',
+    ),
+    DashboardModuleItem(
+      title: 'Live Occupancy',
+      subtitle: 'Real-time 50-seat crowd & simulator',
+      icon: Icons.groups_rounded,
+      accentColor: const Color(0xFFEF6C00),
+      routeName: '/occupancy',
+      badgeExtractor: (kpis) => '${kpis['overloaded_live_buses'] ?? 0} overloaded',
+    ),
+    DashboardModuleItem(
+      title: 'Alerts',
+      subtitle: 'Capacity, crowd, festival & weather warnings',
+      icon: Icons.notifications_active_rounded,
+      accentColor: const Color(0xFFC62828),
+      routeName: '/alerts',
+      badgeExtractor: (kpis) => '${kpis['active_alerts_count'] ?? 0} active',
+    ),
+    DashboardModuleItem(
+      title: 'Reports',
+      subtitle: 'Download PDF & Excel operational reports',
+      icon: Icons.picture_as_pdf_rounded,
+      accentColor: const Color(0xFF2E7D32),
+      routeName: '/reports',
+      badgeExtractor: (_) => 'PDF / XLSX',
+    ),
+  ];
+
+  void _openApiConfigDialog(BuildContext context, TransportProvider provider) {
+    final controller = TextEditingController(text: provider.api.baseUrl);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Backend API Endpoint'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Django REST API Base URL',
+            hintText: 'http://127.0.0.1:8000/api',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              provider.updateApiBaseUrl(controller.text);
+              Navigator.pop(ctx);
+            },
+            child: const Text('Save & Reconnect'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _navigateToModule(BuildContext context, DashboardModuleItem item) {
+    final Widget destination;
+    if (moduleBuilder != null) {
+      destination = moduleBuilder!(context, item.routeName);
+    } else {
+      destination = ModulePlaceholderScreen(
+        title: item.title,
+        subtitle: item.subtitle,
+        icon: item.icon,
+      );
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => destination),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<TransportProvider>();
+    final dashboard = provider.dashboardData;
+    final kpis = (dashboard?['kpis'] as Map<String, dynamic>?) ?? {};
+    final weatherInfo = (dashboard?['weather'] as Map<String, dynamic>?) ?? {};
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Row(
+          children: [
+            Icon(Icons.directions_bus_rounded, size: 24),
+            SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                'Smart Transport AI',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Configure API Endpoint',
+            icon: const Icon(Icons.settings_ethernet_rounded),
+            onPressed: () => _openApiConfigDialog(context, provider),
+          ),
+          IconButton(
+            tooltip: 'Refresh Predictions',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: provider.isLoadingDashboard ? null : provider.refreshDashboard,
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1050),
+            child: RefreshIndicator(
+              onRefresh: provider.refreshDashboard,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const FilterHeaderBar(showWeather: true, showPeriod: true),
+                    const SizedBox(height: 12),
+                    _WeatherAdvisoryBanner(
+                      condition: provider.selectedWeather,
+                      advisory: weatherInfo['advisory'] as String?,
+                      delayMins: (weatherInfo['expected_delay_mins'] as num?)?.toInt() ?? 0,
+                    ),
+                    const SizedBox(height: 12),
+                    if (provider.dashboardError != null && dashboard == null)
+                      _BackendConnectionBanner(
+                        error: provider.dashboardError!,
+                        baseUrl: provider.api.baseUrl,
+                        onRetry: provider.refreshDashboard,
+                      )
+                    else
+                      _ExecutiveKpiStrip(
+                        kpis: kpis,
+                        monthLabel: (dashboard?['month_label'] as String?) ?? 'Oct-2026',
+                        isLoading: provider.isLoadingDashboard,
+                      ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        const Text(
+                          'AI Transit Intelligence Modules',
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const Spacer(),
+                        StatusBadge(
+                          label: provider.selectedDepotLabel,
+                          compact: true,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isWide = constraints.maxWidth > 760;
+                        final aspectRatio = isWide ? 2.45 : 1.25;
+                        return GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: modules.length,
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: aspectRatio,
+                          ),
+                          itemBuilder: (context, index) {
+                            final item = modules[index];
+                            final chipText = kpis.isNotEmpty
+                                ? item.badgeExtractor?.call(kpis)
+                                : null;
+                            return _ModuleGridCard(
+                              item: item,
+                              chipText: chipText,
+                              onTap: () => _navigateToModule(context, item),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeatherAdvisoryBanner extends StatelessWidget {
+  const _WeatherAdvisoryBanner({
+    required this.condition,
+    this.advisory,
+    required this.delayMins,
+  });
+
+  final String condition;
+  final String? advisory;
+  final int delayMins;
+
+  @override
+  Widget build(BuildContext context) {
+    final isAdverse = condition != 'Normal';
+    final bgColor = isAdverse ? const Color(0xFFFFF8E1) : const Color(0xFFE8F5E9);
+    final borderColor = isAdverse ? const Color(0xFFFFCC80) : const Color(0xFFA5D6A7);
+    final iconColor = isAdverse ? const Color(0xFFE65100) : const Color(0xFF2E7D32);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          Icon(FilterHeaderBar.weatherIcon(condition), color: iconColor, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              advisory ??
+                  (isAdverse
+                      ? '$condition active: AI demand surge & delay buffer applied.'
+                      : 'Normal weather conditions — schedules operating on regular headway.'),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (delayMins > 0) ...[
+            const SizedBox(width: 8),
+            StatusBadge(label: '+$delayMins min delay', compact: true),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BackendConnectionBanner extends StatelessWidget {
+  const _BackendConnectionBanner({
+    required this.error,
+    required this.baseUrl,
+    required this.onRetry,
+  });
+
+  final String error;
+  final String baseUrl;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFEBEE),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFEF9A9A)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, color: Color(0xFFC62828)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Waiting for Django API at $baseUrl. Start backend server and tap Retry.',
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded, size: 16),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExecutiveKpiStrip extends StatelessWidget {
+  const _ExecutiveKpiStrip({
+    required this.kpis,
+    required this.monthLabel,
+    required this.isLoading,
+  });
+
+  final Map<String, dynamic> kpis;
+  final String monthLabel;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading && kpis.isEmpty) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
+
+    final totalPax = AppFormatters.number(kpis['predicted_monthly_passengers'] as num?);
+    final shakthiPct = kpis['shakthi_share_pct'] ?? 0;
+    final peakDay = AppFormatters.number(kpis['peak_day_demand'] as num?);
+    final opBuses = kpis['operating_buses'] ?? 0;
+    final availBuses = kpis['available_buses'] ?? 0;
+    final extraBuses = kpis['additional_buses_needed'] ?? 0;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'AI Forecast Snapshot ($monthLabel)',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    color: Color(0xFF334155),
+                  ),
+                ),
+                const Spacer(),
+                if (kpis['demand_badge'] != null)
+                  StatusBadge(
+                    label: '${kpis['demand_badge']} Demand',
+                    compact: true,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 16,
+              runSpacing: 12,
+              children: [
+                _MiniKpiTile(
+                  label: 'Predicted Passengers',
+                  value: totalPax,
+                  sub: 'Shakthi Share: $shakthiPct%',
+                  color: const Color(0xFF0D47A1),
+                ),
+                _MiniKpiTile(
+                  label: 'Peak-Day Ridership',
+                  value: peakDay,
+                  sub: 'Highest single-day load',
+                  color: const Color(0xFFAD1457),
+                ),
+                _MiniKpiTile(
+                  label: 'Fleet Operating / Spare',
+                  value: '$opBuses / $availBuses',
+                  sub: 'Extra Needed: +$extraBuses buses',
+                  color: const Color(0xFF00796B),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniKpiTile extends StatelessWidget {
+  const _MiniKpiTile({
+    required this.label,
+    required this.value,
+    required this.sub,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final String sub;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 195,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+          Text(
+            sub,
+            style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModuleGridCard extends StatelessWidget {
+  const _ModuleGridCard({
+    required this.item,
+    required this.onTap,
+    this.chipText,
+  });
+
+  final DashboardModuleItem item;
+  final VoidCallback onTap;
+  final String? chipText;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: item.accentColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(item.icon, color: item.accentColor, size: 22),
+                  ),
+                  const Spacer(),
+                  if (chipText != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        chipText!,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: item.accentColor,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    item.subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF64748B),
+                      height: 1.25,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
