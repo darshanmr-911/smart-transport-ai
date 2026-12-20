@@ -2,6 +2,7 @@
 
 import random
 
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
@@ -18,6 +19,12 @@ from .ml_engine import (
     normalize_weather,
 )
 from .models import DepotChoices, DepotFleet, LiveBusOccupancy
+from .reports import (
+    REPORT_TYPES,
+    build_report_dataset,
+    generate_excel_bytes,
+    generate_pdf_bytes,
+)
 from .serializers import DepotFleetSerializer, LiveBusOccupancySerializer
 
 
@@ -412,3 +419,91 @@ class AutomaticAlertsView(APIView):
             month_no=month_no,
         )
         return Response(payload)
+
+
+class ReportPreviewView(APIView):
+    """JSON preview and available report catalog for the Reports screen."""
+
+    def get(self, request):
+        report_type = request.query_params.get("report_type", "monthly")
+        depot = request.query_params.get("depot", "All")
+        weather = request.query_params.get("weather", "Normal")
+        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
+
+        dataset = build_report_dataset(
+            report_type=report_type,
+            depot=depot,
+            weather=weather,
+            year=year,
+            month_no=month_no,
+        )
+        return Response(
+            {
+                "available_reports": [
+                    {"key": k, "title": v} for k, v in REPORT_TYPES.items()
+                ],
+                "report": {
+                    **dataset,
+                    "total_rows": len(dataset["rows"]),
+                    "preview_rows": dataset["rows"][:25],
+                },
+            }
+        )
+
+
+class ReportExportView(APIView):
+    """Downloadable PDF (ReportLab) and Excel (OpenPyXL) report export endpoint."""
+
+    def get(self, request):
+        report_type = (request.query_params.get("report_type") or "monthly").strip().lower()
+        if report_type not in REPORT_TYPES:
+            return Response(
+                {
+                    "detail": f"Invalid report_type '{report_type}'. Valid types: {list(REPORT_TYPES.keys())}"
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        export_fmt = (
+            request.query_params.get("format")
+            or request.query_params.get("export_format")
+            or "pdf"
+        ).strip().lower()
+
+        if export_fmt not in ("pdf", "excel", "xlsx"):
+            return Response(
+                {"detail": "Invalid format. Expected 'pdf' or 'excel'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        depot = request.query_params.get("depot", "All")
+        weather = request.query_params.get("weather", "Normal")
+        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
+
+        dataset = build_report_dataset(
+            report_type=report_type,
+            depot=depot,
+            weather=weather,
+            year=year,
+            month_no=month_no,
+        )
+        depot_slug = dataset["depot"].lower().replace(" ", "_")
+
+        if export_fmt == "pdf":
+            pdf_bytes = generate_pdf_bytes(dataset)
+            filename = f"smart_transport_{report_type}_{depot_slug}_{year}_{month_no:02d}.pdf"
+            response = HttpResponse(pdf_bytes, content_type="application/pdf")
+            response["Content-Disposition"] = f'attachment; filename="{filename}"'
+            return response
+
+        xlsx_bytes = generate_excel_bytes(dataset)
+        filename = f"smart_transport_{report_type}_{depot_slug}_{year}_{month_no:02d}.xlsx"
+        response = HttpResponse(
+            xlsx_bytes,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
+

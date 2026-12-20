@@ -11,6 +11,8 @@ from .views import (
     FleetDetailUpdateView,
     FleetManagementView,
     LiveOccupancyView,
+    ReportExportView,
+    ReportPreviewView,
     RouteAnalyticsView,
     SimulateOccupancyView,
 )
@@ -26,4 +28,6 @@ urlpatterns = [
     path("occupancy/", LiveOccupancyView.as_view(), name="api-occupancy"),
     path("occupancy/simulate/", SimulateOccupancyView.as_view(), name="api-occupancy-simulate"),
     path("alerts/", AutomaticAlertsView.as_view(), name="api-alerts"),
+    path("reports/", ReportPreviewView.as_view(), name="api-reports-preview"),
+    path("reports/export/", ReportExportView.as_view(), name="api-reports-export"),
 ]

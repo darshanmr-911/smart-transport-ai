@@ -140,3 +140,26 @@ class RestAPIEndpointTests(TestCase):
         res_alerts = self.client.get("/api/alerts/?depot=All&weather=Bad%20Weather")
         self.assertEqual(res_alerts.status_code, 200)
         self.assertGreater(res_alerts.json()["total_alerts"], 0)
+
+    def test_pdf_and_excel_exports_for_all_report_types(self):
+        report_types = ["monthly", "yearly", "peak_day", "route_wise", "bus_utilization"]
+
+        res_preview = self.client.get("/api/reports/?report_type=monthly&depot=All")
+        self.assertEqual(res_preview.status_code, 200)
+        self.assertEqual(len(res_preview.json()["available_reports"]), 5)
+
+        for rtype in report_types:
+            pdf_res = self.client.get(
+                f"/api/reports/export/?report_type={rtype}&format=pdf&depot=All&year=2026&month=10"
+            )
+            self.assertEqual(pdf_res.status_code, 200)
+            self.assertEqual(pdf_res["Content-Type"], "application/pdf")
+            self.assertTrue(pdf_res.content.startswith(b"%PDF"))
+
+            xls_res = self.client.get(
+                f"/api/reports/export/?report_type={rtype}&format=excel&depot=Ramanagara&year=2026&month=10"
+            )
+            self.assertEqual(xls_res.status_code, 200)
+            self.assertIn("spreadsheetml", xls_res["Content-Type"])
+            self.assertTrue(xls_res.content.startswith(b"PK"))
+
