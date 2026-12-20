@@ -144,13 +144,44 @@ class _FleetSummaryGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final items = [
-      ('Total Fleet', (summary['total_buses'] as num?)?.toInt() ?? 0, Icons.directions_bus_rounded, const Color(0xFF0D47A1)),
-      ('Operating', (summary['operating_buses'] as num?)?.toInt() ?? 0, Icons.play_circle_fill_rounded, const Color(0xFF2E7D32)),
-      ('Available Spare', (summary['available_buses'] as num?)?.toInt() ?? 0, Icons.check_circle_rounded, const Color(0xFF00796B)),
-      ('Maintenance', (summary['maintenance_buses'] as num?)?.toInt() ?? 0, Icons.build_circle_rounded, const Color(0xFFEF6C00)),
-      ('Breakdown', (summary['breakdown_buses'] as num?)?.toInt() ?? 0, Icons.report_problem_rounded, const Color(0xFFC62828)),
-      ('Reserved', (summary['reserved_buses'] as num?)?.toInt() ?? 0, Icons.shield_rounded, const Color(0xFF6A1B9A)),
+      (
+        'Total Fleet',
+        (summary['total_buses'] as num?)?.toInt() ?? 0,
+        Icons.directions_bus_rounded,
+        const Color(0xFF0D47A1),
+      ),
+      (
+        'Operating',
+        (summary['operating_buses'] as num?)?.toInt() ?? 0,
+        Icons.play_circle_fill_rounded,
+        const Color(0xFF2E7D32),
+      ),
+      (
+        'Available Spare',
+        (summary['available_buses'] as num?)?.toInt() ?? 0,
+        Icons.check_circle_rounded,
+        const Color(0xFF00796B),
+      ),
+      (
+        'Maintenance',
+        (summary['maintenance_buses'] as num?)?.toInt() ?? 0,
+        Icons.build_circle_rounded,
+        const Color(0xFFEF6C00),
+      ),
+      (
+        'Breakdown',
+        (summary['breakdown_buses'] as num?)?.toInt() ?? 0,
+        Icons.report_problem_rounded,
+        const Color(0xFFC62828),
+      ),
+      (
+        'Reserved',
+        (summary['reserved_buses'] as num?)?.toInt() ?? 0,
+        Icons.shield_rounded,
+        const Color(0xFF6A1B9A),
+      ),
     ];
 
     return Wrap(
@@ -162,9 +193,9 @@ class _FleetSummaryGrid extends StatelessWidget {
           width: 162,
           padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: theme.cardTheme.color ?? theme.colorScheme.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: theme.dividerColor),
           ),
           child: Row(
             children: [
@@ -193,9 +224,9 @@ class _FleetSummaryGrid extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: Color(0xFF64748B),
+                        color: theme.colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -231,11 +262,20 @@ class _FleetVsDemandChartCard extends StatelessWidget {
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
                 ),
-                _ChartLegendDot(color: const Color(0xFF2E7D32), label: 'Operating'),
+                _ChartLegendDot(
+                  color: const Color(0xFF2E7D32),
+                  label: 'Operating',
+                ),
                 const SizedBox(width: 10),
-                _ChartLegendDot(color: const Color(0xFF00897B), label: 'Deployable'),
+                _ChartLegendDot(
+                  color: const Color(0xFF00897B),
+                  label: 'Deployable',
+                ),
                 const SizedBox(width: 10),
-                _ChartLegendDot(color: const Color(0xFFC62828), label: 'AI Required'),
+                _ChartLegendDot(
+                  color: const Color(0xFFC62828),
+                  label: 'AI Required',
+                ),
               ],
             ),
             const SizedBox(height: 18),
@@ -247,7 +287,10 @@ class _FleetVsDemandChartCard extends StatelessWidget {
                 BarChartData(
                   alignment: BarChartAlignment.spaceEvenly,
                   borderData: FlBorderData(show: false),
-                  gridData: const FlGridData(show: true, drawVerticalLine: false),
+                  gridData: const FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                  ),
                   titlesData: FlTitlesData(
                     topTitles: const AxisTitles(
                       sideTitles: SideTitles(showTitles: false),
@@ -301,19 +344,25 @@ class _FleetVsDemandChartCard extends StatelessWidget {
                           toY: op,
                           width: 20,
                           color: const Color(0xFF2E7D32),
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(4),
+                          ),
                         ),
                         BarChartRodData(
                           toY: dep,
                           width: 20,
                           color: const Color(0xFF00897B),
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(4),
+                          ),
                         ),
                         BarChartRodData(
                           toY: req,
                           width: 20,
                           color: const Color(0xFFC62828),
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(4),
+                          ),
                         ),
                       ],
                     );
@@ -361,7 +410,8 @@ class _DepotFleetDetailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final capStatus = (depotData['capacity_status'] as String?) ?? 'Healthy Capacity';
+    final capStatus =
+        (depotData['capacity_status'] as String?) ?? 'Healthy Capacity';
     final peakPax = AppFormatters.number(
       depotData['predicted_peak_day_demand'] as num?,
     );
@@ -379,7 +429,10 @@ class _DepotFleetDetailCard extends StatelessWidget {
               children: [
                 Text(
                   '${depotData['depot']} Depot (${depotData['month_label']})',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const Spacer(),
                 StatusBadge(label: capStatus),
@@ -390,7 +443,10 @@ class _DepotFleetDetailCard extends StatelessWidget {
               spacing: 16,
               runSpacing: 8,
               children: [
-                Text('Total: ${depotData['total_buses']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  'Total: ${depotData['total_buses']}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
                 Text('Operating: ${depotData['operating_buses']}'),
                 Text('Available: ${depotData['available_buses']}'),
                 Text('Maintenance: ${depotData['maintenance_buses']}'),
@@ -405,15 +461,25 @@ class _DepotFleetDetailCard extends StatelessWidget {
               children: [
                 Text(
                   'Predicted Peak-Day Load: $peakPax pax',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 Text(
                   'AI Required Buses: $reqBuses (+$extraNeeded over operating)',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 Text(
                   'Demand-to-Operating Ratio: $utilPct%',
-                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF0D47A1), fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: Color(0xFF0D47A1),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
