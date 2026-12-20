@@ -13,11 +13,12 @@ smart-transport-ai/
 ├── data/
 │   ├── Ramanagara_Depot_Monthly_Passenger_Data_Apr2025_Oct2026.xlsx   # 19 months, 88 routes, 1,672 rows
 │   └── Harohalli_Depot_Monthly_Passenger_Data_Apr2025_Aug2026.xlsx    # 17 months, 55 routes,   935 rows
-├── backend/                                                           # Django + DRF + Scikit-Learn ML Engine
+├── backend/                                                           # Django + DRF backend
 │   ├── manage.py
 │   ├── requirements.txt
 │   ├── smart_transport/                                               # Django project settings & root URLs
-│   └── transport/                                                     # Models, ML engine, API views, PDF/Excel reports
+│   ├── machine_learning/                                              # Demand forecasts, event surge & fleet allocation engine
+│   └── transport/                                                     # Models, API views, PDF/Excel reports
 └── frontend/                                                          # Flutter Material 3 App (Android & Web)
     ├── pubspec.yaml
     ├── lib/
