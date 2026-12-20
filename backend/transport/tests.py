@@ -6,7 +6,7 @@ from django.core.management import call_command
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from .ml_engine import (
+from machine_learning.ml_engine import (
     get_automatic_alerts,
     get_bus_allocation_recommendations,
     get_events_festival_predictions,
