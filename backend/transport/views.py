@@ -8,7 +8,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .ml_engine import (
+from machine_learning.ml_engine import (
     WEATHER_PROFILES,
     get_automatic_alerts,
     get_bus_allocation_recommendations,
