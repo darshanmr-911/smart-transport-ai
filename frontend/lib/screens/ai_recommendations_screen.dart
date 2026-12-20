@@ -59,6 +59,7 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final transfers =
         (_recPayload?['inter_depot_transfers'] as List<dynamic>?) ?? [];
     final routeRecs =
@@ -95,7 +96,8 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                     const SizedBox(height: 14),
                     if (_isLoading && _recPayload == null)
                       const BusLoadingWidget(
-                        message: 'Computing AI bus allocations & depot transfers...',
+                        message:
+                            'Computing AI bus allocations & depot transfers...',
                       )
                     else if (_error != null && _recPayload == null)
                       Card(
@@ -144,7 +146,10 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                       const SizedBox(height: 16),
                       const Text(
                         'Inter-Depot Bus Transfer Recommendations',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       ...transfers.map((tr) {
@@ -184,10 +189,10 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                                 const SizedBox(height: 6),
                                 Text(
                                   'Corridor: ${t['corridor']}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: Color(0xFF334155),
+                                    color: theme.colorScheme.onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -243,7 +248,9 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                                       ),
                                     ),
                                     StatusBadge(
-                                      label: (r['priority'] as String?) ?? 'Priority 2 - High',
+                                      label:
+                                          (r['priority'] as String?) ??
+                                          'Priority 2 - High',
                                       compact: true,
                                     ),
                                   ],
