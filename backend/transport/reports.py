@@ -15,7 +15,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from .ml_engine import (
+from machine_learning.ml_engine import (
     MONTH_ABBR,
     get_bus_allocation_recommendations,
     get_events_festival_predictions,
