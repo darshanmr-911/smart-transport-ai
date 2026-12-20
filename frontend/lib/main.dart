@@ -18,7 +18,7 @@ void main() {
   runApp(const SmartTransportApp());
 }
 
-class SmartTransportApp extends StatelessWidget {
+class SmartTransportApp extends StatefulWidget {
   const SmartTransportApp({
     super.key,
     this.autoFetchOnInit = true,
@@ -27,6 +27,13 @@ class SmartTransportApp extends StatelessWidget {
 
   final bool autoFetchOnInit;
   final Duration splashDuration;
+
+  @override
+  State<SmartTransportApp> createState() => _SmartTransportAppState();
+}
+
+class _SmartTransportAppState extends State<SmartTransportApp> {
+  bool _isDarkMode = false;
 
   Widget _buildModuleScreen(BuildContext context, String routeName) {
     switch (routeName) {
@@ -54,14 +61,20 @@ class SmartTransportApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<TransportProvider>(
-      create: (_) => TransportProvider(autoFetchOnInit: autoFetchOnInit),
+      create: (_) => TransportProvider(autoFetchOnInit: widget.autoFetchOnInit),
       child: MaterialApp(
         title: 'Smart Transport AI',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme(),
+        darkTheme: AppTheme.darkTheme(),
+        themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
         home: SplashLoadingScreen(
-          splashDuration: splashDuration,
-          child: HomeDashboardScreen(moduleBuilder: _buildModuleScreen),
+          splashDuration: widget.splashDuration,
+          child: HomeDashboardScreen(
+            moduleBuilder: _buildModuleScreen,
+            isDarkMode: _isDarkMode,
+            onToggleTheme: () => setState(() => _isDarkMode = !_isDarkMode),
+          ),
         ),
       ),
     );
