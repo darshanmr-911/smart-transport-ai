@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/animations/smooth_page_route.dart';
 import '../core/utils/formatters.dart';
 import '../core/widgets/animated_counter_text.dart';
+import '../core/widgets/app_logo.dart';
 import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
@@ -28,9 +29,16 @@ class DashboardModuleItem {
 }
 
 class HomeDashboardScreen extends StatefulWidget {
-  const HomeDashboardScreen({super.key, this.moduleBuilder});
+  const HomeDashboardScreen({
+    super.key,
+    this.moduleBuilder,
+    this.isDarkMode = false,
+    this.onToggleTheme,
+  });
 
   final Widget Function(BuildContext context, String routeName)? moduleBuilder;
+  final bool isDarkMode;
+  final VoidCallback? onToggleTheme;
 
   static final List<DashboardModuleItem> modules = [
     DashboardModuleItem(
@@ -72,7 +80,8 @@ class HomeDashboardScreen extends StatefulWidget {
       icon: Icons.auto_awesome_rounded,
       accentColor: const Color(0xFF6A1B9A),
       routeName: '/recommendations',
-      badgeExtractor: (kpis) => '+${kpis['additional_buses_needed'] ?? 0} buses',
+      badgeExtractor: (kpis) =>
+          '+${kpis['additional_buses_needed'] ?? 0} buses',
     ),
     DashboardModuleItem(
       title: 'Live Occupancy',
@@ -108,6 +117,7 @@ class HomeDashboardScreen extends StatefulWidget {
 class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _staggerController;
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
@@ -121,6 +131,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   @override
   void dispose() {
     _staggerController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -158,14 +169,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   void _navigateToModule(BuildContext context, DashboardModuleItem item) {
     if (widget.moduleBuilder == null) return;
     final destination = widget.moduleBuilder!(context, item.routeName);
-    Navigator.of(context).push(
-      SmoothSlideFadeRoute<void>(page: destination),
-    );
+    Navigator.of(context).push(SmoothSlideFadeRoute<void>(page: destination));
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<TransportProvider>();
+    final theme = Theme.of(context);
     final dashboard = provider.dashboardData;
     final kpis = (dashboard?['kpis'] as Map<String, dynamic>?) ?? {};
     final weatherInfo = (dashboard?['weather'] as Map<String, dynamic>?) ?? {};
@@ -175,7 +185,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
       appBar: AppBar(
         title: const Row(
           children: [
-            Icon(Icons.directions_bus_rounded, size: 24),
+            AppLogo(size: 34, borderWidth: 1),
             SizedBox(width: 10),
             Flexible(
               child: Text(
@@ -187,6 +197,25 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         ),
         actions: [
           IconButton(
+            tooltip: widget.isDarkMode
+                ? 'Switch to light mode'
+                : 'Switch to dark mode',
+            icon: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              transitionBuilder: (child, animation) => RotationTransition(
+                turns: Tween<double>(begin: 0.78, end: 1).animate(animation),
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+              child: Icon(
+                widget.isDarkMode
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+                key: ValueKey(widget.isDarkMode),
+              ),
+            ),
+            onPressed: widget.onToggleTheme,
+          ),
+          IconButton(
             tooltip: 'Configure API Endpoint',
             icon: const Icon(Icons.settings_ethernet_rounded),
             onPressed: () => _openApiConfigDialog(context, provider),
@@ -194,8 +223,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           IconButton(
             tooltip: 'Refresh Predictions',
             icon: const Icon(Icons.refresh_rounded),
-            onPressed:
-                provider.isLoadingDashboard ? null : provider.refreshDashboard,
+            onPressed: provider.isLoadingDashboard
+                ? null
+                : provider.refreshDashboard,
           ),
         ],
       ),
@@ -206,11 +236,41 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             child: RefreshIndicator(
               onRefresh: provider.refreshDashboard,
               child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    AnimatedBuilder(
+                      animation: _scrollController,
+                      child: _DashboardWelcomeCard(
+                        depot: provider.selectedDepotLabel,
+                        isLoading: provider.isLoadingDashboard,
+                      ),
+                      builder: (context, child) {
+                        final scrollOffset = _scrollController.hasClients
+                            ? _scrollController.offset
+                            : 0.0;
+                        final progress = (scrollOffset / 220)
+                            .clamp(0.0, 1.0)
+                            .toDouble();
+                        return Transform.translate(
+                          offset: Offset(
+                            0,
+                            scrollOffset.clamp(0.0, 100.0).toDouble() * 0.12,
+                          ),
+                          child: Transform.scale(
+                            alignment: Alignment.topCenter,
+                            scale: 1 - progress * 0.035,
+                            child: child,
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
                     const FilterHeaderBar(showWeather: true, showPeriod: true),
                     const SizedBox(height: 12),
                     AnimatedSwitcher(
@@ -221,8 +281,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         advisory: weatherInfo['advisory'] as String?,
                         delayMins:
                             (weatherInfo['expected_delay_mins'] as num?)
-                                    ?.toInt() ??
-                                0,
+                                ?.toInt() ??
+                            0,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -237,18 +297,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         kpis: kpis,
                         monthLabel:
                             (dashboard?['month_label'] as String?) ??
-                                'Oct-2026',
+                            'Oct-2026',
                         isLoading: provider.isLoadingDashboard,
                       ),
                     const SizedBox(height: 18),
                     Row(
                       children: [
-                        const Text(
+                        Text(
                           'AI Transit Intelligence Modules',
                           style: TextStyle(
                             fontSize: 16.5,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
+                            color: theme.colorScheme.onSurface,
                           ),
                         ),
                         const Spacer(),
@@ -269,11 +329,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           itemCount: modules.length,
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 12,
-                            crossAxisSpacing: 12,
-                            childAspectRatio: aspectRatio,
-                          ),
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 12,
+                                crossAxisSpacing: 12,
+                                childAspectRatio: aspectRatio,
+                              ),
                           itemBuilder: (context, index) {
                             final item = modules[index];
                             final chipText = kpis.isNotEmpty
@@ -324,6 +384,131 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   }
 }
 
+class _DashboardWelcomeCard extends StatelessWidget {
+  const _DashboardWelcomeCard({required this.depot, required this.isLoading});
+
+  final String depot;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 19, 18, 19),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFE45145)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFC62828).withValues(alpha: 0.18),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'GOOD ${_greeting()},',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.78),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                const Text(
+                  'Your transit network, at a glance',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.25,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Row(
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 400),
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: isLoading
+                            ? const Color(0xFFFFD166)
+                            : const Color(0xFF8BE3A5),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.white.withValues(alpha: 0.28),
+                            blurRadius: 7,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        isLoading
+                            ? 'Refreshing live intelligence'
+                            : '$depot · Network overview',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.88, end: 1),
+            duration: const Duration(milliseconds: 700),
+            curve: Curves.elasticOut,
+            builder: (context, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+              ),
+              child: const Icon(
+                Icons.directions_bus_filled_rounded,
+                color: Colors.white,
+                size: 33,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'MORNING';
+    if (hour < 17) return 'AFTERNOON';
+    return 'EVENING';
+  }
+}
+
 class _WeatherAdvisoryBanner extends StatelessWidget {
   const _WeatherAdvisoryBanner({
     super.key,
@@ -339,12 +524,15 @@ class _WeatherAdvisoryBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAdverse = condition != 'Normal';
-    final bgColor =
-        isAdverse ? const Color(0xFFFFF8E1) : const Color(0xFFE8F5E9);
-    final borderColor =
-        isAdverse ? const Color(0xFFFFCC80) : const Color(0xFFA5D6A7);
-    final iconColor =
-        isAdverse ? const Color(0xFFE65100) : const Color(0xFF2E7D32);
+    final bgColor = isAdverse
+        ? const Color(0xFFFFF8E1)
+        : const Color(0xFFE8F5E9);
+    final borderColor = isAdverse
+        ? const Color(0xFFFFCC80)
+        : const Color(0xFFA5D6A7);
+    final iconColor = isAdverse
+        ? const Color(0xFFE65100)
+        : const Color(0xFF2E7D32);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -440,6 +628,7 @@ class _ExecutiveKpiStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (isLoading && kpis.isEmpty) {
       return const Card(
         child: BusLoadingWidget(
@@ -455,8 +644,7 @@ class _ExecutiveKpiStrip extends StatelessWidget {
     final peakDayNum = (kpis['peak_day_demand'] as num?)?.toInt() ?? 0;
     final opBuses = (kpis['operating_buses'] as num?)?.toInt() ?? 0;
     final availBuses = (kpis['available_buses'] as num?)?.toInt() ?? 0;
-    final extraBuses =
-        (kpis['additional_buses_needed'] as num?)?.toInt() ?? 0;
+    final extraBuses = (kpis['additional_buses_needed'] as num?)?.toInt() ?? 0;
 
     return Card(
       child: Padding(
@@ -468,10 +656,10 @@ class _ExecutiveKpiStrip extends StatelessWidget {
               children: [
                 Text(
                   'AI Forecast Snapshot ($monthLabel)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13.5,
-                    color: Color(0xFF334155),
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const Spacer(),
@@ -532,6 +720,7 @@ class _MiniKpiTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SizedBox(
       width: 195,
       child: Column(
@@ -539,7 +728,10 @@ class _MiniKpiTile extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 2),
           AnimatedCounterText(
@@ -553,7 +745,10 @@ class _MiniKpiTile extends StatelessWidget {
           ),
           Text(
             sub,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+            style: TextStyle(
+              fontSize: 11,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -582,19 +777,21 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    final theme = Theme.of(context);
     return AnimatedScale(
       scale: _isPressed ? 0.96 : 1.0,
       duration: const Duration(milliseconds: 120),
       curve: Curves.easeOutCubic,
       child: Card(
         clipBehavior: Clip.antiAlias,
+        elevation: _isPressed ? 0 : 1,
         child: InkWell(
           onTapDown: (_) => setState(() => _isPressed = true),
           onTapCancel: () => setState(() => _isPressed = false),
           onTapUp: (_) => setState(() => _isPressed = false),
           onTap: widget.onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -602,12 +799,19 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(9),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: item.accentColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
+                        gradient: LinearGradient(
+                          colors: [
+                            item.accentColor.withValues(alpha: 0.16),
+                            item.accentColor.withValues(alpha: 0.07),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(13),
                       ),
-                      child: Icon(item.icon, color: item.accentColor, size: 22),
+                      child: Icon(item.icon, color: item.accentColor, size: 21),
                     ),
                     const Spacer(),
                     if (widget.chipText != null)
@@ -634,24 +838,35 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 16,
+                          color: item.accentColor,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 3),
                     Text(
                       item.subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: Color(0xFF64748B),
+                        color: theme.colorScheme.onSurfaceVariant,
                         height: 1.25,
                       ),
                     ),
