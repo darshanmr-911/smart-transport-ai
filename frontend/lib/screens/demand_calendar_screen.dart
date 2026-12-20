@@ -277,7 +277,7 @@ class _MonthGridTile extends StatelessWidget {
                 children: [
                   Text(
                     '$total pax',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w800,
                       color: theme.colorScheme.onSurface,
