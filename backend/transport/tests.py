@@ -1,9 +1,10 @@
-"""Tests for Smart Transport AI models, ingestion, and ML prediction engine."""
+"""Tests for Smart Transport AI models, ingestion, ML engine, and REST API endpoints."""
 
 from io import StringIO
 
 from django.core.management import call_command
 from django.test import TestCase
+from rest_framework.test import APIClient
 
 from .ml_engine import (
     get_automatic_alerts,
@@ -77,3 +78,65 @@ class MLEngineTests(TestCase):
         self.assertIn("WEATHER_DELAY", alert_types)
         self.assertIn("ROUTE_OVERCROWDED", alert_types)
         self.assertIn("FESTIVAL_APPROACHING", alert_types)
+
+
+class RestAPIEndpointTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("load_depot_data", stdout=StringIO())
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_all_core_api_endpoints(self):
+        res_health = self.client.get("/api/health/")
+        self.assertEqual(res_health.status_code, 200)
+
+        res_dash = self.client.get("/api/dashboard/?depot=All&weather=Heavy%20Rain&year=2026&month=10")
+        self.assertEqual(res_dash.status_code, 200)
+        self.assertIn("kpis", res_dash.json())
+        self.assertEqual(res_dash.json()["weather"]["condition"], "Heavy Rain")
+
+        res_cal = self.client.get("/api/calendar/?depot=Ramanagara&year=2026&month=10")
+        self.assertEqual(res_cal.status_code, 200)
+        self.assertEqual(len(res_cal.json()["months"]), 12)
+
+        res_evt = self.client.get("/api/events/?depot=Harohalli&weather=Normal")
+        self.assertEqual(res_evt.status_code, 200)
+        self.assertGreater(res_evt.json()["total_events"], 0)
+
+        res_routes = self.client.get("/api/routes/?depot=Ramanagara&service_type=Ordinary&search=BENGALURU")
+        self.assertEqual(res_routes.status_code, 200)
+        self.assertIn("routes", res_routes.json())
+
+        res_fleet = self.client.get("/api/fleet/?depot=All&weather=Extreme%20Heat")
+        self.assertEqual(res_fleet.status_code, 200)
+        self.assertEqual(len(res_fleet.json()["depots"]), 2)
+
+        res_patch = self.client.patch(
+            "/api/fleet/Ramanagara/",
+            {"available_buses": 9},
+            format="json",
+        )
+        self.assertEqual(res_patch.status_code, 200)
+        self.assertEqual(res_patch.json()["available_buses"], 9)
+
+        res_rec = self.client.get("/api/recommendations/?depot=All&weather=Bad%20Weather")
+        self.assertEqual(res_rec.status_code, 200)
+        self.assertGreater(len(res_rec.json()["inter_depot_transfers"]), 0)
+
+        res_occ = self.client.get("/api/occupancy/?depot=All")
+        self.assertEqual(res_occ.status_code, 200)
+        self.assertEqual(res_occ.json()["summary"]["total_tracked_buses"], 24)
+
+        res_sim = self.client.post(
+            "/api/occupancy/simulate/",
+            {"depot": "All", "weather": "Heavy Rain"},
+            format="json",
+        )
+        self.assertEqual(res_sim.status_code, 200)
+        self.assertTrue(res_sim.json()["simulated"])
+
+        res_alerts = self.client.get("/api/alerts/?depot=All&weather=Bad%20Weather")
+        self.assertEqual(res_alerts.status_code, 200)
+        self.assertGreater(res_alerts.json()["total_alerts"], 0)

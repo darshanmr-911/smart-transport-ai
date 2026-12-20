@@ -1,1 +1,414 @@
-from django.shortcuts import render
+"""REST API Views for Smart Transport AI."""
+
+import random
+
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .ml_engine import (
+    WEATHER_PROFILES,
+    get_automatic_alerts,
+    get_bus_allocation_recommendations,
+    get_events_festival_predictions,
+    get_monthly_calendar,
+    get_route_predictions,
+    normalize_depot,
+    normalize_weather,
+)
+from .models import DepotChoices, DepotFleet, LiveBusOccupancy
+from .serializers import DepotFleetSerializer, LiveBusOccupancySerializer
+
+
+def _parse_int(value, default: int, min_val: int | None = None, max_val: int | None = None) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return default
+    if min_val is not None and parsed < min_val:
+        return min_val
+    if max_val is not None and parsed > max_val:
+        return max_val
+    return parsed
+
+
+def _build_occupancy_payload(depot: str = "All", status_filter: str = "All") -> dict:
+    depot_norm = normalize_depot(depot)
+    qs = LiveBusOccupancy.objects.all()
+    if depot_norm != "All":
+        qs = qs.filter(depot=depot_norm)
+
+    all_buses = list(qs)
+    normal_count = sum(1 for b in all_buses if b.status == "Normal")
+    high_count = sum(1 for b in all_buses if b.status == "High")
+    overloaded_count = sum(1 for b in all_buses if b.status == "Overloaded")
+    avg_occ = (
+        round(sum(b.occupancy_percentage for b in all_buses) / len(all_buses), 1)
+        if all_buses
+        else 0.0
+    )
+
+    filtered_buses = all_buses
+    if status_filter and status_filter.lower() != "all":
+        filtered_buses = [
+            b for b in all_buses if b.status.lower() == status_filter.strip().lower()
+        ]
+
+    serializer = LiveBusOccupancySerializer(filtered_buses, many=True)
+    return {
+        "depot": depot_norm,
+        "status_filter": status_filter,
+        "summary": {
+            "total_tracked_buses": len(all_buses),
+            "normal_count": normal_count,
+            "high_count": high_count,
+            "overloaded_count": overloaded_count,
+            "average_occupancy_pct": avg_occ,
+            "standard_capacity": 50,
+        },
+        "buses": serializer.data,
+    }
+
+
+class DashboardSummaryView(APIView):
+    """Overview KPIs for the Smart Transport AI Home screen."""
+
+    def get(self, request):
+        depot = normalize_depot(request.query_params.get("depot", "All"))
+        weather = normalize_weather(request.query_params.get("weather", "Normal"))
+        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
+
+        cal = get_monthly_calendar(
+            year=year,
+            selected_month=month_no,
+            depot=depot,
+            weather=weather,
+        )
+        detail = cal["selected_month_detail"]
+        fleet = cal["fleet_summary"]
+        routes = get_route_predictions(
+            depot=depot,
+            service_type="All",
+            weather=weather,
+            year=year,
+            month_no=month_no,
+        )
+        events = get_events_festival_predictions(
+            depot=depot,
+            weather=weather,
+            year=year,
+        )
+        alerts = get_automatic_alerts(
+            depot=depot,
+            weather=weather,
+            year=year,
+            month_no=month_no,
+        )
+        occ_qs = LiveBusOccupancy.objects.all()
+        if depot != "All":
+            occ_qs = occ_qs.filter(depot=depot)
+        overloaded_count = occ_qs.filter(status="Overloaded").count()
+
+        return Response(
+            {
+                "depot": depot,
+                "year": year,
+                "month_no": month_no,
+                "month_label": detail["month_label"],
+                "weather": WEATHER_PROFILES[weather],
+                "available_weather_conditions": list(WEATHER_PROFILES.keys()),
+                "kpis": {
+                    "predicted_monthly_passengers": detail["total"],
+                    "shakthi_passengers": detail["shakthi"],
+                    "non_shakthi_passengers": detail["non_shakthi"],
+                    "shakthi_share_pct": detail["shakthi_share_pct"],
+                    "peak_day_demand": detail["peak_day_demand"],
+                    "demand_badge": detail["demand_badge"],
+                    "total_routes": routes["count"],
+                    "very_high_demand_routes": routes["badge_counts"]["Very High"],
+                    "total_buses": fleet["total_buses"],
+                    "operating_buses": fleet["operating_buses"],
+                    "available_buses": fleet["available_buses"],
+                    "required_buses": detail["required_buses"],
+                    "additional_buses_needed": detail["additional_buses_needed"],
+                    "upcoming_events_count": events["total_events"],
+                    "overloaded_live_buses": overloaded_count,
+                    "active_alerts_count": alerts["total_alerts"],
+                    "critical_alerts_count": alerts["severity_counts"]["Critical"],
+                },
+            }
+        )
+
+
+class DemandCalendarView(APIView):
+    """12-month passenger demand calendar grid and selected month breakdown."""
+
+    def get(self, request):
+        depot = request.query_params.get("depot", "All")
+        weather = request.query_params.get("weather", "Normal")
+        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
+
+        payload = get_monthly_calendar(
+            year=year,
+            selected_month=month_no,
+            depot=depot,
+            weather=weather,
+        )
+        return Response(payload)
+
+
+class EventsFestivalView(APIView):
+    """Events & Festivals AI surge predictions and extra bus recommendations."""
+
+    def get(self, request):
+        depot = request.query_params.get("depot", "All")
+        weather = request.query_params.get("weather", "Normal")
+        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+
+        payload = get_events_festival_predictions(
+            depot=depot,
+            weather=weather,
+            year=year,
+        )
+        return Response(payload)
+
+
+class RouteAnalyticsView(APIView):
+    """Route-wise demand predictions with depot, service-type, weather, and search filters."""
+
+    def get(self, request):
+        depot = request.query_params.get("depot", "All")
+        service_type = request.query_params.get("service_type", "All")
+        weather = request.query_params.get("weather", "Normal")
+        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
+        search = (request.query_params.get("search") or "").strip().lower()
+
+        payload = get_route_predictions(
+            depot=depot,
+            service_type=service_type,
+            weather=weather,
+            year=year,
+            month_no=month_no,
+        )
+
+        if search:
+            filtered = [
+                r
+                for r in payload["routes"]
+                if search in r["route"].lower()
+                or search in r["scch_no"].lower()
+                or search in r["origin"].lower()
+                or search in r["destination"].lower()
+            ]
+            badge_counts = {"Very High": 0, "High": 0, "Medium": 0, "Low": 0}
+            for r in filtered:
+                badge_counts[r["demand_badge"]] += 1
+            payload["routes"] = filtered
+            payload["count"] = len(filtered)
+            payload["badge_counts"] = badge_counts
+
+        return Response(payload)
+
+
+class FleetManagementView(APIView):
+    """Depot-wise fleet status compared against AI-predicted demand."""
+
+    def get(self, request):
+        depot = normalize_depot(request.query_params.get("depot", "All"))
+        weather = normalize_weather(request.query_params.get("weather", "Normal"))
+        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
+
+        qs = DepotFleet.objects.all()
+        if depot != "All":
+            qs = qs.filter(depot=depot)
+
+        depots_payload = []
+        agg = {
+            "total_buses": 0,
+            "operating_buses": 0,
+            "available_buses": 0,
+            "maintenance_buses": 0,
+            "breakdown_buses": 0,
+            "reserved_buses": 0,
+            "deployable_buses": 0,
+            "required_buses": 0,
+            "additional_buses_needed": 0,
+            "predicted_peak_day_demand": 0,
+        }
+
+        for fleet_obj in qs:
+            cal_d = get_monthly_calendar(
+                year=year,
+                selected_month=month_no,
+                depot=fleet_obj.depot,
+                weather=weather,
+            )
+            det = cal_d["selected_month_detail"]
+            serialized = DepotFleetSerializer(fleet_obj).data
+
+            req_buses = det["required_buses"]
+            surplus_vs_operating = fleet_obj.operating_buses - req_buses
+            surplus_vs_deployable = fleet_obj.deployable_buses - req_buses
+            utilization_pct = (
+                round((req_buses / fleet_obj.operating_buses) * 100.0, 1)
+                if fleet_obj.operating_buses > 0
+                else 0.0
+            )
+
+            if surplus_vs_deployable < 0:
+                capacity_status = "Deficit - Inter-Depot Support Needed"
+            elif surplus_vs_operating < 0:
+                capacity_status = "Tight - Deploy Available Spare Buses"
+            else:
+                capacity_status = "Healthy Capacity"
+
+            depot_entry = {
+                **serialized,
+                "month_label": det["month_label"],
+                "predicted_monthly_demand": det["total"],
+                "predicted_peak_day_demand": det["peak_day_demand"],
+                "required_buses": req_buses,
+                "additional_buses_needed": det["additional_buses_needed"],
+                "surplus_vs_operating": surplus_vs_operating,
+                "surplus_vs_deployable": surplus_vs_deployable,
+                "utilization_pct": utilization_pct,
+                "capacity_status": capacity_status,
+            }
+            depots_payload.append(depot_entry)
+
+            agg["total_buses"] += fleet_obj.total_buses
+            agg["operating_buses"] += fleet_obj.operating_buses
+            agg["available_buses"] += fleet_obj.available_buses
+            agg["maintenance_buses"] += fleet_obj.maintenance_buses
+            agg["breakdown_buses"] += fleet_obj.breakdown_buses
+            agg["reserved_buses"] += fleet_obj.reserved_buses
+            agg["deployable_buses"] += fleet_obj.deployable_buses
+            agg["required_buses"] += req_buses
+            agg["additional_buses_needed"] += det["additional_buses_needed"]
+            agg["predicted_peak_day_demand"] += det["peak_day_demand"]
+
+        return Response(
+            {
+                "depot": depot,
+                "year": year,
+                "month_no": month_no,
+                "weather": WEATHER_PROFILES[weather],
+                "summary": agg,
+                "depots": depots_payload,
+            }
+        )
+
+
+class FleetDetailUpdateView(APIView):
+    """Update fleet status counts for a specific depot."""
+
+    def patch(self, request, depot_name: str):
+        depot_norm = normalize_depot(depot_name)
+        if depot_norm not in (DepotChoices.RAMANAGARA, DepotChoices.HAROHALLI):
+            return Response(
+                {"detail": "Invalid depot name."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        fleet_obj = get_object_or_404(DepotFleet, depot=depot_norm)
+        serializer = DepotFleetSerializer(fleet_obj, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        inst = serializer.save()
+        # Recompute total_buses automatically if component fields changed without explicit total_buses
+        if "total_buses" not in request.data:
+            inst.total_buses = (
+                inst.operating_buses
+                + inst.available_buses
+                + inst.maintenance_buses
+                + inst.breakdown_buses
+                + inst.reserved_buses
+            )
+            inst.save()
+        return Response(DepotFleetSerializer(inst).data)
+
+
+class AIRecommendationsView(APIView):
+    """AI extra bus allocation, priority ordering, and inter-depot transfer plans."""
+
+    def get(self, request):
+        depot = request.query_params.get("depot", "All")
+        weather = request.query_params.get("weather", "Normal")
+        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
+
+        payload = get_bus_allocation_recommendations(
+            depot=depot,
+            weather=weather,
+            year=year,
+            month_no=month_no,
+        )
+        return Response(payload)
+
+
+class LiveOccupancyView(APIView):
+    """Real-time bus crowd & occupancy monitoring."""
+
+    def get(self, request):
+        depot = request.query_params.get("depot", "All")
+        status_filter = request.query_params.get("status", "All")
+        return Response(_build_occupancy_payload(depot=depot, status_filter=status_filter))
+
+
+class SimulateOccupancyView(APIView):
+    """Simulate real-time passenger boarding/alighting fluctuations across tracked buses."""
+
+    def post(self, request):
+        depot = request.data.get("depot") or request.query_params.get("depot", "All")
+        weather = normalize_weather(
+            request.data.get("weather") or request.query_params.get("weather", "Normal")
+        )
+        status_filter = request.data.get("status") or request.query_params.get("status", "All")
+
+        weather_bias = int(round((WEATHER_PROFILES[weather]["demand_multiplier"] - 1.0) * 28))
+
+        depot_norm = normalize_depot(depot)
+        qs = LiveBusOccupancy.objects.all()
+        if depot_norm != "All":
+            qs = qs.filter(depot=depot_norm)
+
+        buses = list(qs)
+        for idx, bus in enumerate(buses):
+            delta = random.randint(-9, 11) + weather_bias
+            # Keep realistic spread across Normal, High, and Overloaded
+            if idx % 6 == 0:
+                new_pax = random.randint(51, 65)
+            elif idx % 3 == 0:
+                new_pax = random.randint(39, 50)
+            else:
+                new_pax = max(12, min(65, bus.current_passengers + delta))
+
+            bus.current_passengers = new_pax
+            bus.status = LiveBusOccupancy.compute_status(new_pax, bus.capacity)
+            bus.save()
+
+        payload = _build_occupancy_payload(depot=depot_norm, status_filter=status_filter)
+        payload["simulated"] = True
+        payload["weather_applied"] = weather
+        return Response(payload)
+
+
+class AutomaticAlertsView(APIView):
+    """Automatic alerts when demand exceeds capacity, routes overcrowd, or festivals approach."""
+
+    def get(self, request):
+        depot = request.query_params.get("depot", "All")
+        weather = request.query_params.get("weather", "Normal")
+        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
+
+        payload = get_automatic_alerts(
+            depot=depot,
+            weather=weather,
+            year=year,
+            month_no=month_no,
+        )
+        return Response(payload)
