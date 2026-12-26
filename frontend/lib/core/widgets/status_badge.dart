@@ -69,9 +69,8 @@ class _StatusBadgeState extends State<StatusBadge>
   @override
   Widget build(BuildContext context) {
     final baseColor = AppTheme.badgeColor(widget.label);
-    final color = Theme.of(context).brightness == Brightness.dark
-        ? Color.lerp(baseColor, Colors.white, 0.38)!
-        : baseColor;
+    final theme = Theme.of(context);
+    final color = AppTheme.accentText(theme, baseColor);
     final controller = _pulseController;
 
     Widget badgeBody(double glowAlpha) {
@@ -81,7 +80,10 @@ class _StatusBadgeState extends State<StatusBadge>
           vertical: widget.compact ? 3 : 5,
         ),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12 + glowAlpha * 0.10),
+          color: Color.alphaBlend(
+            baseColor.withValues(alpha: 0.12 + glowAlpha * 0.10),
+            theme.colorScheme.surface,
+          ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: color.withValues(alpha: 0.35 + glowAlpha * 0.45),
