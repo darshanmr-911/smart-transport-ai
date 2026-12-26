@@ -264,7 +264,7 @@ class _MonthGridTile extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                       fontSize: 13.5,
                       color: isSelected
-                          ? theme.colorScheme.primary
+                          ? theme.colorScheme.onPrimaryContainer
                           : theme.colorScheme.onSurface,
                     ),
                   ),
@@ -293,9 +293,14 @@ class _MonthGridTile extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: extraBuses > 0
-                          ? const Color(0xFFC62828)
-                          : const Color(0xFF2E7D32),
+                      color: isSelected
+                          ? theme.colorScheme.onPrimaryContainer
+                          : AppTheme.accentText(
+                              theme,
+                              extraBuses > 0
+                                  ? const Color(0xFFC62828)
+                                  : const Color(0xFF2E7D32),
+                            ),
                     ),
                   ),
                 ],
@@ -677,7 +682,7 @@ class _DetailStatBox extends StatelessWidget {
     final valStyle = TextStyle(
       fontSize: 15.5,
       fontWeight: FontWeight.w800,
-      color: accent,
+      color: AppTheme.accentText(theme, accent),
     );
     return Container(
       width: 195,
