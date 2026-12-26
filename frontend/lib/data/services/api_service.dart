@@ -1,15 +1,45 @@
+import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+class ApiException implements Exception {
+  const ApiException(this.statusCode, this.message);
+
+  final int statusCode;
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 class ApiService {
   ApiService({String? baseUrl}) : _baseUrl = baseUrl ?? defaultBaseUrl();
 
   String _baseUrl;
+  String? _accessToken;
+  String? _refreshToken;
+
   String get baseUrl => _baseUrl;
+  String? get accessToken => _accessToken;
+  String? get refreshToken => _refreshToken;
+  bool get hasToken => _accessToken != null && _accessToken!.isNotEmpty;
 
   set baseUrl(String value) {
-    _baseUrl = value.endsWith('/') ? value.substring(0, value.length - 1) : value;
+    _baseUrl = value.endsWith('/')
+        ? value.substring(0, value.length - 1)
+        : value;
+  }
+
+  void setTokens({String? access, String? refresh}) {
+    _accessToken = access;
+    _refreshToken = refresh;
+  }
+
+  void clearTokens() {
+    _accessToken = null;
+    _refreshToken = null;
   }
 
   static String defaultBaseUrl() {
@@ -22,25 +52,174 @@ class ApiService {
     return 'http://127.0.0.1:8000/api';
   }
 
-  Uri _buildUri(String endpoint, Map<String, String> queryParams) {
-    final cleanEndpoint = endpoint.startsWith('/') ? endpoint : '/$endpoint';
-    final raw = '$_baseUrl$cleanEndpoint';
-    return Uri.parse(raw).replace(queryParameters: queryParams);
+  Map<String, String> _headers({bool jsonBody = false}) {
+    return {
+      'Accept': 'application/json',
+      if (jsonBody) 'Content-Type': 'application/json',
+      if (hasToken) 'Authorization': 'Bearer $_accessToken',
+    };
   }
 
-  Future<Map<String, dynamic>> _getJson(
+  Uri _buildUri(String endpoint, [Map<String, String>? queryParams]) {
+    final cleanEndpoint = endpoint.startsWith('/') ? endpoint : '/$endpoint';
+    final raw = '$_baseUrl$cleanEndpoint';
+    final uri = Uri.parse(raw);
+    if (queryParams == null || queryParams.isEmpty) return uri;
+    return uri.replace(queryParameters: queryParams);
+  }
+
+  Future<bool>? _refreshing;
+  Future<void> Function()? onExpired;
+  Future<void> Function()? onRefreshed;
+
+  Future<bool> _refresh(String token) async {
+    try {
+      final result = await postJson('/auth/refresh/', {'refresh': token});
+      if (_refreshToken != token) return false;
+      setTokens(
+        access: result['access'] as String,
+        refresh: result['refresh'] as String? ?? token,
+      );
+      await onRefreshed?.call();
+      return true;
+    } on ApiException catch (e) {
+      if (e.statusCode != 401 || _refreshToken != token) rethrow;
+      clearTokens();
+      await onExpired?.call();
+      return false;
+    }
+  }
+
+  Future<http.Response> _send(
     String endpoint,
-    Map<String, String> params,
+    Future<http.Response> Function() request,
   ) async {
+    final access = _accessToken;
+    final token = _refreshToken;
+    final origin = _baseUrl;
+    try {
+      final response = await request();
+      if (response.statusCode != 401 ||
+          token == null ||
+          endpoint == '/auth/login/' ||
+          endpoint == '/auth/refresh/' ||
+          origin != _baseUrl ||
+          token != _refreshToken) {
+        return response;
+      }
+      if (access == _accessToken) {
+        final pending = _refreshing ??= _refresh(token)
+            .whenComplete(() => _refreshing = null);
+        if (!await pending) return response;
+      }
+      if (origin != _baseUrl || !hasToken) return response;
+      return await request();
+    } on http.ClientException {
+      throw const ApiException(
+        0,
+        'Cannot reach the server. Check your connection and API address.',
+      );
+    } on TimeoutException {
+      throw const ApiException(
+        0,
+        'The server timed out. Check your connection and try again.',
+      );
+    }
+  }
+
+  String _extractError(http.Response response, String endpoint) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        if (decoded['detail'] != null) return '${decoded['detail']}';
+        return decoded.entries.map((e) => '${e.key}: ${e.value}').join('; ');
+      }
+    } catch (_) {}
+    return 'API Error (${response.statusCode}) on $endpoint';
+  }
+
+  Future<Map<String, dynamic>> getJson(
+    String endpoint, [
+    Map<String, String>? params,
+  ]) async {
     final uri = _buildUri(endpoint, params);
-    final response = await http
-        .get(uri, headers: {'Accept': 'application/json'})
-        .timeout(const Duration(seconds: 20));
+    final response = await _send(
+      endpoint,
+      () => http
+          .get(uri, headers: _headers())
+          .timeout(const Duration(seconds: 25)),
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
-    throw Exception('API Error (${response.statusCode}) on $endpoint');
+    throw ApiException(response.statusCode, _extractError(response, endpoint));
   }
+
+  Future<Map<String, dynamic>> postJson(
+    String endpoint,
+    Map<String, dynamic> body,
+  ) async {
+    final uri = _buildUri(endpoint);
+    final response = await _send(
+      endpoint,
+      () => http
+          .post(uri, headers: _headers(jsonBody: true), body: jsonEncode(body))
+          .timeout(const Duration(seconds: 30)),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw ApiException(response.statusCode, _extractError(response, endpoint));
+  }
+
+  Future<Map<String, dynamic>> patchJson(
+    String endpoint,
+    Map<String, dynamic> body,
+  ) async {
+    final uri = _buildUri(endpoint);
+    final response = await _send(
+      endpoint,
+      () => http
+          .patch(uri, headers: _headers(jsonBody: true), body: jsonEncode(body))
+          .timeout(const Duration(seconds: 25)),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw ApiException(response.statusCode, _extractError(response, endpoint));
+  }
+
+  // ===========================================================================
+  // Authentication & RBAC Endpoints
+  // ===========================================================================
+
+  Future<Map<String, dynamic>> login({
+    required String username,
+    required String password,
+  }) async {
+    final data = await postJson('/auth/login/', {
+      'username': username,
+      'password': password,
+    });
+    setTokens(
+      access: data['access'] as String?,
+      refresh: data['refresh'] as String?,
+    );
+    return data;
+  }
+
+  Future<Map<String, dynamic>> fetchDemoRoles() => getJson('/auth/demo-roles/');
+
+  Future<Map<String, dynamic>> fetchCurrentUser() => getJson('/auth/me/');
+
+  Future<Map<String, dynamic>> fetchUsers() => getJson('/users/');
+
+  Future<Map<String, dynamic>> createUser(Map<String, dynamic> payload) =>
+      postJson('/users/', payload);
+
+  // ===========================================================================
+  // Preserved Core v1 Endpoints
+  // ===========================================================================
 
   Future<Map<String, dynamic>> fetchDashboardSummary({
     required String depot,
@@ -48,7 +227,7 @@ class ApiService {
     int year = 2026,
     int month = 10,
   }) {
-    return _getJson('/dashboard/', {
+    return getJson('/dashboard/', {
       'depot': depot,
       'weather': weather,
       'year': '$year',
@@ -62,7 +241,7 @@ class ApiService {
     int year = 2026,
     int month = 10,
   }) {
-    return _getJson('/calendar/', {
+    return getJson('/calendar/', {
       'depot': depot,
       'weather': weather,
       'year': '$year',
@@ -75,7 +254,7 @@ class ApiService {
     required String weather,
     int year = 2026,
   }) {
-    return _getJson('/events/', {
+    return getJson('/events/', {
       'depot': depot,
       'weather': weather,
       'year': '$year',
@@ -90,7 +269,7 @@ class ApiService {
     int year = 2026,
     int month = 10,
   }) {
-    return _getJson('/routes/', {
+    return getJson('/routes/', {
       'depot': depot,
       'service_type': serviceType,
       'weather': weather,
@@ -106,7 +285,7 @@ class ApiService {
     int year = 2026,
     int month = 10,
   }) {
-    return _getJson('/fleet/', {
+    return getJson('/fleet/', {
       'depot': depot,
       'weather': weather,
       'year': '$year',
@@ -120,7 +299,7 @@ class ApiService {
     int year = 2026,
     int month = 10,
   }) {
-    return _getJson('/recommendations/', {
+    return getJson('/recommendations/', {
       'depot': depot,
       'weather': weather,
       'year': '$year',
@@ -132,36 +311,19 @@ class ApiService {
     required String depot,
     String status = 'All',
   }) {
-    return _getJson('/occupancy/', {
-      'depot': depot,
-      'status': status,
-    });
+    return getJson('/occupancy/', {'depot': depot, 'status': status});
   }
 
   Future<Map<String, dynamic>> simulateLiveOccupancy({
     required String depot,
     required String weather,
     String status = 'All',
-  }) async {
-    final uri = _buildUri('/occupancy/simulate/', {});
-    final response = await http
-        .post(
-          uri,
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: jsonEncode({
-            'depot': depot,
-            'weather': weather,
-            'status': status,
-          }),
-        )
-        .timeout(const Duration(seconds: 20));
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    }
-    throw Exception('Simulation failed (${response.statusCode})');
+  }) {
+    return postJson('/occupancy/simulate/', {
+      'depot': depot,
+      'weather': weather,
+      'status': status,
+    });
   }
 
   Future<Map<String, dynamic>> fetchAlerts({
@@ -170,7 +332,7 @@ class ApiService {
     int year = 2026,
     int month = 10,
   }) {
-    return _getJson('/alerts/', {
+    return getJson('/alerts/', {
       'depot': depot,
       'weather': weather,
       'year': '$year',
@@ -185,7 +347,7 @@ class ApiService {
     int year = 2026,
     int month = 10,
   }) {
-    return _getJson('/reports/', {
+    return getJson('/reports/', {
       'report_type': reportType,
       'depot': depot,
       'weather': weather,
@@ -211,4 +373,191 @@ class ApiService {
       'month': '$month',
     });
   }
+
+  // ===========================================================================
+  // v2 Dynamic Fleet Optimization, ML, Notifications, Approvals & Simulation
+  // ===========================================================================
+
+  Future<Map<String, dynamic>> fetchMLModels() => getJson('/ml/models/');
+
+  Future<Map<String, dynamic>> retrainMLModels() =>
+      postJson('/ml/retrain/', {});
+
+  Future<Map<String, dynamic>> predictIntervalDemand(
+    Map<String, dynamic> payload,
+  ) => postJson('/ml/predict/', payload);
+
+  Future<Map<String, dynamic>> fetchDemandBandRoutes({
+    required String band,
+    String depot = 'All',
+    String weather = 'Normal',
+    String timeSlot = 'FULL_DAY',
+  }) {
+    return getJson('/routes/demand-band/', {
+      'band': band,
+      'depot': depot,
+      'weather': weather,
+      'time_slot': timeSlot,
+    });
+  }
+
+  Future<Map<String, dynamic>> fetchDatasetProvenance() =>
+      getJson('/datasets/provenance/');
+
+  Future<Map<String, dynamic>> fetchDatasetImportLogs() =>
+      getJson('/datasets/import/');
+
+  Future<Map<String, dynamic>> importCsvDataset({
+    required String csvContent,
+    required String fileName,
+    String? depot,
+    bool dryRun = false,
+    bool skipDuplicates = true,
+  }) {
+    return postJson('/datasets/import/', {
+      'csv_content': csvContent,
+      'file_name': fileName,
+      if (depot != null && depot.isNotEmpty) 'depot': depot,
+      'dry_run': dryRun,
+      'skip_duplicates': skipDuplicates,
+    });
+  }
+
+  Future<Map<String, dynamic>> fetchMapOverview() =>
+      getJson('/v2/map-overview/');
+
+  Future<Map<String, dynamic>> fetchDepots() => getJson('/v2/depots/');
+
+  Future<Map<String, dynamic>> createDepot(Map<String, dynamic> payload) =>
+      postJson('/v2/depots/', payload);
+
+  Future<Map<String, dynamic>> updateDepot(
+    int depotId,
+    Map<String, dynamic> payload,
+  ) => patchJson('/v2/depots/$depotId/', payload);
+
+  Future<Map<String, dynamic>> fetchBuses({
+    String depot = 'All',
+    String status = 'All',
+    bool displacedOnly = false,
+  }) {
+    return getJson('/v2/buses/', {
+      'depot': depot,
+      'status': status,
+      if (displacedOnly) 'displaced': 'true',
+    });
+  }
+
+  Future<Map<String, dynamic>> createBus(Map<String, dynamic> payload) =>
+      postJson('/v2/buses/', payload);
+
+  Future<Map<String, dynamic>> updateBus(
+    int busId,
+    Map<String, dynamic> payload,
+  ) => patchJson('/v2/buses/$busId/', payload);
+
+  Future<Map<String, dynamic>> fetchManagedRoutes({
+    String depot = 'All',
+    String search = '',
+  }) {
+    return getJson('/v2/routes/', {
+      'depot': depot,
+      if (search.trim().isNotEmpty) 'search': search.trim(),
+    });
+  }
+
+  Future<Map<String, dynamic>> createManagedRoute(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/routes/', payload);
+
+  Future<Map<String, dynamic>> updateManagedRoute(
+    int routeId,
+    Map<String, dynamic> payload,
+  ) => patchJson('/v2/routes/$routeId/', payload);
+
+  Future<Map<String, dynamic>> fetchManagedEvents() => getJson('/v2/events/');
+
+  Future<Map<String, dynamic>> createManagedEvent(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/events/', payload);
+
+  Future<Map<String, dynamic>> updateManagedEvent(
+    int eventId,
+    Map<String, dynamic> payload,
+  ) => patchJson('/v2/events/$eventId/', payload);
+
+  Future<Map<String, dynamic>> fetchCrowdObservations() =>
+      getJson('/v2/crowd/');
+
+  Future<Map<String, dynamic>> reportCrowdObservation(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/crowd/', payload);
+
+  Future<Map<String, dynamic>> fetchAllocationRecommendations() =>
+      getJson('/v2/allocations/optimize/');
+
+  Future<Map<String, dynamic>> runDynamicOptimization(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/allocations/optimize/', payload);
+
+  Future<Map<String, dynamic>> fetchReallocationStatus() =>
+      getJson('/v2/reallocation/evaluate/');
+
+  Future<Map<String, dynamic>> triggerReallocationEvaluation(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/reallocation/evaluate/', payload);
+
+  Future<Map<String, dynamic>> fetchTransfers({String status = 'ALL'}) =>
+      getJson('/v2/transfers/', {'status': status});
+
+  Future<Map<String, dynamic>> executeTransferAction(
+    int transferId,
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/transfers/$transferId/action/', payload);
+
+  Future<Map<String, dynamic>> fetchDriverAssignments() =>
+      getJson('/v2/driver/assignments/');
+
+  Future<Map<String, dynamic>> updateDriverTripStatus({
+    required int scheduleId,
+    required String tripStatus,
+  }) {
+    return postJson('/v2/driver/assignments/', {
+      'schedule_id': scheduleId,
+      'trip_status': tripStatus,
+    });
+  }
+
+  Future<Map<String, dynamic>> fetchNotifications({bool unreadOnly = false}) =>
+      getJson('/v2/notifications/', {if (unreadOnly) 'unread_only': 'true'});
+
+  Future<Map<String, dynamic>> markNotificationRead(int notificationId) =>
+      postJson('/v2/notifications/$notificationId/read/', {});
+
+  Future<Map<String, dynamic>> markAllNotificationsRead() =>
+      postJson('/v2/notifications/read-all/', {});
+
+  Future<Map<String, dynamic>> retryNotification(int notificationId) =>
+      postJson('/v2/notifications/$notificationId/retry/', {});
+
+  Future<Map<String, dynamic>> decideFromNotification(
+    int notificationId,
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/notifications/$notificationId/decision/', payload);
+
+  Future<Map<String, dynamic>> fetchAllocationHistory() =>
+      getJson('/v2/allocation-history/');
+
+  Future<Map<String, dynamic>> fetchSimulationPresets() =>
+      getJson('/v2/simulation/');
+
+  Future<Map<String, dynamic>> runSimulation(Map<String, dynamic> payload) =>
+      postJson('/v2/simulation/', payload);
+
+  Future<Map<String, dynamic>> fetchSystemSettings() =>
+      getJson('/v2/settings/');
+
+  Future<Map<String, dynamic>> updateSystemSettings(
+    Map<String, dynamic> payload,
+  ) => patchJson('/v2/settings/', payload);
 }

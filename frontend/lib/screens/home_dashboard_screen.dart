@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -34,11 +36,128 @@ class HomeDashboardScreen extends StatefulWidget {
     this.moduleBuilder,
     this.isDarkMode = false,
     this.onToggleTheme,
+    this.onOpenLogin,
   });
 
   final Widget Function(BuildContext context, String routeName)? moduleBuilder;
   final bool isDarkMode;
   final VoidCallback? onToggleTheme;
+  final VoidCallback? onOpenLogin;
+
+  static final List<DashboardModuleItem> dynamicCommandModules = [
+    const DashboardModuleItem(
+      title: 'Live Demand Map',
+      subtitle: 'OSM depots, surplus & transfer vectors',
+      icon: Icons.map_rounded,
+      accentColor: Color(0xFF00695C),
+      routeName: '/live-map',
+    ),
+    const DashboardModuleItem(
+      title: 'Passenger Demand Prediction',
+      subtitle: 'XGBoost vs RF vs Ridge & interval ML',
+      icon: Icons.psychology_alt_rounded,
+      accentColor: Color(0xFF1565C0),
+      routeName: '/demand-prediction',
+    ),
+    const DashboardModuleItem(
+      title: 'High-Demand Routes',
+      subtitle: 'Critical shortage & peak load corridors',
+      icon: Icons.trending_up_rounded,
+      accentColor: Color(0xFFC62828),
+      routeName: '/high-demand-routes',
+    ),
+    const DashboardModuleItem(
+      title: 'Low-Demand Routes',
+      subtitle: 'Protected-floor surplus donor routes',
+      icon: Icons.volunteer_activism_rounded,
+      accentColor: Color(0xFF2E7D32),
+      routeName: '/low-demand-routes',
+    ),
+    const DashboardModuleItem(
+      title: 'Bus Allocation Engine',
+      subtitle: 'Google OR-Tools min-cost MILP solver',
+      icon: Icons.hub_rounded,
+      accentColor: Color(0xFF6A1B9A),
+      routeName: '/bus-allocation',
+    ),
+    const DashboardModuleItem(
+      title: 'Transfer Approvals',
+      subtitle: '10-stage manager sign-off & dispatch',
+      icon: Icons.fact_check_rounded,
+      accentColor: Color(0xFFE65100),
+      routeName: '/transfer-approvals',
+    ),
+    const DashboardModuleItem(
+      title: 'Bus Reallocation',
+      subtitle: 'Post-peak return & cooldown guards',
+      icon: Icons.autorenew_rounded,
+      accentColor: Color(0xFF0277BD),
+      routeName: '/bus-reallocation',
+    ),
+    const DashboardModuleItem(
+      title: 'Simulation Dashboard',
+      subtitle: 'Dasara, RCB Stadium & crowd timeline',
+      icon: Icons.science_rounded,
+      accentColor: Color(0xFFAD1457),
+      routeName: '/simulation',
+    ),
+    const DashboardModuleItem(
+      title: 'Crowd Monitoring',
+      subtitle: 'Manual, schedule & live surge sliders',
+      icon: Icons.sensors_rounded,
+      accentColor: Color(0xFFD84315),
+      routeName: '/crowd-monitoring',
+    ),
+    const DashboardModuleItem(
+      title: 'Notification Center',
+      subtitle: '13-field manager alerts & inline actions',
+      icon: Icons.mark_email_unread_rounded,
+      accentColor: Color(0xFFB71C1C),
+      routeName: '/notifications',
+    ),
+    const DashboardModuleItem(
+      title: 'Depot Management',
+      subtitle: '10 KSRTC/BMTC hubs & reserve floors',
+      icon: Icons.apartment_rounded,
+      accentColor: Color(0xFF37474F),
+      routeName: '/depot-management',
+    ),
+    const DashboardModuleItem(
+      title: 'Route Management',
+      subtitle: '159 routes & minimum service protection',
+      icon: Icons.signpost_rounded,
+      accentColor: Color(0xFF00838F),
+      routeName: '/route-management',
+    ),
+    const DashboardModuleItem(
+      title: 'Event Management',
+      subtitle: 'Festivals, stadium crowds & completion',
+      icon: Icons.stadium_rounded,
+      accentColor: Color(0xFF880E4F),
+      routeName: '/event-management',
+    ),
+    const DashboardModuleItem(
+      title: 'Allocation History',
+      subtitle: 'Movement ledger & security audit logs',
+      icon: Icons.history_edu_rounded,
+      accentColor: Color(0xFF4527A0),
+      routeName: '/allocation-history',
+    ),
+    const DashboardModuleItem(
+      title: 'Dataset Import',
+      subtitle: 'Excel/CSV cleaner & provenance audit',
+      icon: Icons.upload_file_rounded,
+      accentColor: Color(0xFF1B5E20),
+      routeName: '/dataset-import',
+    ),
+    const DashboardModuleItem(
+      title: 'Settings',
+      subtitle: 'RBAC users, AI thresholds & theme',
+      icon: Icons.tune_rounded,
+      accentColor: Color(0xFF455A64),
+      routeName: '/settings',
+    ),
+  ];
 
   static final List<DashboardModuleItem> modules = [
     DashboardModuleItem(
@@ -125,9 +244,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   final GlobalKey _modulesSectionKey = GlobalKey();
   final List<double> _snapOffsets = [0];
 
+  Timer? _poll;
+
   @override
   void initState() {
     super.initState();
+    _poll = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        context.read<TransportProvider>().refreshUnreadNotifications();
+      }
+    });
     _staggerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -136,6 +262,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
 
   @override
   void dispose() {
+    _poll?.cancel();
     _staggerController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -218,6 +345,138 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     });
   }
 
+  void _navigateToRouteName(BuildContext context, String routeName) {
+    if (widget.moduleBuilder == null) return;
+    final destination = widget.moduleBuilder!(context, routeName);
+    Navigator.of(context).push(SmoothSlideFadeRoute<void>(page: destination));
+  }
+
+  List<DashboardModuleItem> _visible(
+    TransportProvider provider,
+    List<DashboardModuleItem> items,
+  ) {
+    if (!provider.isAuthenticated || provider.isManagerOrAdmin) return items;
+    const allowed = {
+      '/live-map',
+      '/notifications',
+      '/simulation',
+      '/settings',
+      '/calendar',
+      '/routes',
+      '/events',
+    };
+    return items.where((item) => allowed.contains(item.routeName)).toList();
+  }
+
+  Widget _buildNavigationDrawer(
+    BuildContext context,
+    TransportProvider provider,
+  ) {
+    final allItems = [
+      ..._visible(provider, HomeDashboardScreen.dynamicCommandModules),
+      ..._visible(provider, HomeDashboardScreen.modules),
+    ];
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF8E1414), Color(0xFFC62828)],
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      AppLogo(size: 38, borderWidth: 1),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Smart Transport AI',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    provider.isAuthenticated
+                        ? '${provider.fullName} · ${provider.userRoleDisplay}'
+                        : 'Guest View (Tap Sign In for RBAC)',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                children: [
+                  ...allItems.map(
+                    (item) => ListTile(
+                      dense: true,
+                      leading: Icon(
+                        item.icon,
+                        color: item.accentColor,
+                        size: 20,
+                      ),
+                      title: Text(
+                        item.title,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        item.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        _navigateToModule(context, item);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(
+                provider.isAuthenticated
+                    ? Icons.logout_rounded
+                    : Icons.login_rounded,
+              ),
+              title: Text(
+                provider.isAuthenticated ? 'Sign Out / Switch Role' : 'Sign In',
+              ),
+              onTap: () async {
+                Navigator.of(context).pop();
+                if (provider.isAuthenticated) {
+                  await provider.logout();
+                } else {
+                  widget.onOpenLogin?.call();
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<TransportProvider>();
@@ -225,10 +484,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     final dashboard = provider.dashboardData;
     final kpis = (dashboard?['kpis'] as Map<String, dynamic>?) ?? {};
     final weatherInfo = (dashboard?['weather'] as Map<String, dynamic>?) ?? {};
-    final modules = HomeDashboardScreen.modules;
+    final modules = _visible(provider, HomeDashboardScreen.modules);
+    final dynamicModules = _visible(
+      provider,
+      HomeDashboardScreen.dynamicCommandModules,
+    );
     _refreshSnapOffsets();
 
     return Scaffold(
+      drawer: _buildNavigationDrawer(context, provider),
       appBar: AppBar(
         title: const Row(
           children: [
@@ -243,6 +507,52 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Manager Notification Center',
+            onPressed: () => _navigateToRouteName(context, '/notifications'),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_outlined),
+                if (provider.unreadNotificationsCount > 0)
+                  Positioned(
+                    right: -4,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFC107),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${provider.unreadNotificationsCount}',
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: provider.isAuthenticated
+                ? '${provider.userRoleDisplay} — Settings'
+                : 'Sign In',
+            icon: Icon(
+              provider.isAuthenticated
+                  ? Icons.manage_accounts_rounded
+                  : Icons.login_rounded,
+            ),
+            onPressed: () => provider.isAuthenticated
+                ? _navigateToRouteName(context, '/settings')
+                : widget.onOpenLogin?.call(),
+          ),
           IconButton(
             tooltip: widget.isDarkMode
                 ? 'Switch to light mode'
@@ -411,6 +721,51 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                 chipText: chipText,
                                 onTap: () => _navigateToModule(context, item),
                               ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 22),
+                    Row(
+                      children: [
+                        Text(
+                          'Dynamic Fleet Allocation, Reallocation & Simulation Suite',
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (provider.isAuthenticated)
+                          StatusBadge(
+                            label: provider.userRoleDisplay,
+                            compact: true,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isWide = constraints.maxWidth > 760;
+                        final aspectRatio = isWide ? 2.45 : 1.25;
+                        return GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: dynamicModules.length,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 12,
+                                crossAxisSpacing: 12,
+                                childAspectRatio: aspectRatio,
+                              ),
+                          itemBuilder: (context, index) {
+                            final item = dynamicModules[index];
+                            return _ModuleGridCard(
+                              item: item,
+                              onTap: () => _navigateToModule(context, item),
                             );
                           },
                         );

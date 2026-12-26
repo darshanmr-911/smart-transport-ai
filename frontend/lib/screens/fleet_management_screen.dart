@@ -58,6 +58,82 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
     }
   }
 
+  Future<void> _openVehicleInventorySheet(BuildContext context) async {
+    final provider = context.read<TransportProvider>();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.78,
+        maxChildSize: 0.94,
+        builder: (ctx, scrollCtrl) => FutureBuilder<Map<String, dynamic>>(
+          future: provider.api.fetchBuses(depot: provider.apiDepot),
+          builder: (ctx, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: BusLoadingWidget(
+                  message: 'Loading individual vehicle registrations...',
+                  compact: true,
+                ),
+              );
+            }
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Sign in to view vehicle registry: ${snapshot.error}',
+                  ),
+                ),
+              );
+            }
+            final buses = (snapshot.data?['buses'] as List<dynamic>?) ?? [];
+            return ListView.builder(
+              controller: scrollCtrl,
+              padding: const EdgeInsets.all(16),
+              itemCount: buses.length + 1,
+              itemBuilder: (ctx, index) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Vehicle Registry (${buses.length} Buses Shown · Home vs Current Depot)',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  );
+                }
+                final b = buses[index - 1] as Map<String, dynamic>;
+                final displaced = b['is_displaced_from_origin'] == true;
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    title: Text(
+                      '${b['registration_number']} (${b['service_type']} · ${b['capacity']} seats)',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      'Home: ${b['original_depot']} -> Current: ${b['current_depot']}'
+                      '${displaced ? ' [TEMPORARY TRANSFER]' : ''} · Route: ${b['current_route'] ?? 'Yard'}',
+                    ),
+                    trailing: StatusBadge(
+                      label: '${b['status']}',
+                      compact: true,
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final summary = (_fleetPayload?['summary'] as Map<String, dynamic>?) ?? {};
@@ -67,6 +143,12 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
       appBar: AppBar(
         title: const Text('Depot Fleet Management'),
         actions: [
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            onPressed: () => _openVehicleInventorySheet(context),
+            icon: const Icon(Icons.commute_rounded, size: 18),
+            label: const Text('Vehicle Registry'),
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadFleet,
