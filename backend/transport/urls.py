@@ -11,6 +11,12 @@ from .auth_views import (
     UserManagementListCreateView,
 )
 from .dataset_views import DatasetImportListUploadView, DatasetProvenanceView
+from .ml_views import (
+    HighLowDemandRoutesView,
+    MLIntervalDemandPredictView,
+    MLModelMetricsView,
+    MLModelRetrainView,
+)
 from .views import (
     AIRecommendationsView,
     AutomaticAlertsView,
@@ -37,6 +43,11 @@ urlpatterns = [
     # Dataset Import & Provenance Auditing
     path("datasets/import/", DatasetImportListUploadView.as_view(), name="api-datasets-import"),
     path("datasets/provenance/", DatasetProvenanceView.as_view(), name="api-datasets-provenance"),
+    # ML Demand Prediction, Benchmarking & High/Low Route Classifiers
+    path("ml/models/", MLModelMetricsView.as_view(), name="api-ml-models"),
+    path("ml/retrain/", MLModelRetrainView.as_view(), name="api-ml-retrain"),
+    path("ml/predict/", MLIntervalDemandPredictView.as_view(), name="api-ml-predict"),
+    path("routes/demand-band/", HighLowDemandRoutesView.as_view(), name="api-routes-demand-band"),
     # Preserved Core v1 Endpoints
     path("dashboard/", DashboardSummaryView.as_view(), name="api-dashboard"),
     path("calendar/", DemandCalendarView.as_view(), name="api-calendar"),
