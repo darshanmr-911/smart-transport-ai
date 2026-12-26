@@ -397,6 +397,8 @@ class _DepotInspectorStrip extends StatelessWidget {
               runSpacing: 6,
               children: [
                 Text('Total Fleet: ${fleet['total_buses'] ?? 0}'),
+                Text("Available: ${fleet['available_surplus_buses'] ?? 0}"),
+                Text("Surplus: ${fleet['releasable_surplus_buses'] ?? 0}"),
                 Text('Operating: ${fleet['operating_buses'] ?? 0}'),
                 Text('Min Protected: ${fleet['min_protected_buses'] ?? 0}'),
                 Text('Available Crew: ${fleet['available_drivers'] ?? 0}'),

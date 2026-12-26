@@ -21,11 +21,12 @@ from typing import Any
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from machine_learning.demand_pipeline import predict_route_interval_demand
+from machine_learning.demand_pipeline import load_or_train_best_bundle, predict_route_interval_demand
+from .models import PassengerRecord
 from machine_learning.optimization_engine import (
     ACTIVE_TRANSFER_STATES,
     DemandNode,
@@ -214,11 +215,11 @@ class LiveDemandMapOverviewView(APIView):
         depots = list(Depot.objects.select_related("operator").filter(is_active=True))
         depot_markers = [_serialize_depot_summary(d) for d in depots]
 
-        # Sample top routes across depots for clean corridor polylines
-        routes = list(Route.objects.select_related("depot").filter(is_active=True)[:45])
+        routes = list(Route.objects.select_related("depot").filter(is_active=True))
+        bundle = load_or_train_best_bundle() if PassengerRecord.objects.exists() else None
         route_lines = []
         for rt in routes:
-            pred = predict_route_interval_demand(rt, persist=False)
+            pred = predict_route_interval_demand(rt, target_date=timezone.localdate(), bundle=bundle, persist=False)
             route_lines.append(
                 {
                     "route_id": rt.id,
@@ -1288,7 +1289,13 @@ class DriverAssignmentsPortalView(APIView):
                 {"detail": "Provide 'schedule_id' and 'trip_status' (DEPARTED/IN_TRANSIT/ARRIVED/COMPLETED)."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        sched = get_object_or_404(BusSchedule, id=int(sched_id))
+        schedules = BusSchedule.objects.all()
+        role = get_user_role(request.user)
+        if role == UserRoleChoices.DRIVER:
+            schedules = schedules.filter(driver__user=request.user)
+        elif role == UserRoleChoices.DEPOT_MANAGER:
+            schedules = schedules.filter(route__depot_id=request.user.profile.assigned_depot_id)
+        sched = get_object_or_404(schedules, id=int(sched_id))
         sched.trip_status = trip_status
         sched.save(update_fields=["trip_status"])
         return Response({"schedule_id": sched.id, "trip_status": sched.trip_status})
@@ -1436,6 +1443,31 @@ class AllocationHistoryAndAuditView(APIView):
         )
 
 
+class ParallelEventInput(serializers.Serializer):
+    depot_code = serializers.CharField(max_length=30)
+    label = serializers.CharField(max_length=100)
+    passengers = serializers.IntegerField(min_value=0, max_value=1000000)
+    existing_buses = serializers.IntegerField(min_value=0, max_value=10000)
+
+
+class SimulationInput(serializers.Serializer):
+    preset = serializers.CharField(required=False)
+    event_type = serializers.CharField(required=False)
+    event_location = serializers.CharField(required=False)
+    event_start_time = serializers.TimeField(required=False, input_formats=["%H:%M"])
+    event_end_time = serializers.TimeField(required=False, input_formats=["%H:%M"])
+    target_depot_code = serializers.CharField(required=False)
+    crowd_size = serializers.IntegerField(min_value=0, max_value=1000000, required=False)
+    bus_capacity = serializers.IntegerField(min_value=1, max_value=500, required=False)
+    available_buses = serializers.IntegerField(min_value=0, max_value=10000, required=False)
+    demand_drop_pct = serializers.FloatField(min_value=0, max_value=100, required=False)
+    surplus_buses_override = serializers.IntegerField(min_value=0, max_value=10000, required=False)
+    parallel_events = serializers.ListField(child=ParallelEventInput(), max_length=20, required=False)
+    destination_weights = serializers.DictField(
+        child=serializers.IntegerField(min_value=1, max_value=1000000), required=False
+    )
+
+
 class InteractiveSimulationView(APIView):
     """Interactive Multi-Stage Crowd, Allocation & Reallocation Simulation Engine.
 
@@ -1532,34 +1564,54 @@ class InteractiveSimulationView(APIView):
         )
 
     def post(self, request):
-        data = request.data
+        form = SimulationInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        data = {**request.data, **form.validated_data}
+        for key in ("event_start_time", "event_end_time"):
+            if key in data:
+                data[key] = data[key].strftime("%H:%M")
+        if data.get("event_start_time") == data.get("event_end_time") and "event_start_time" in data:
+            return Response({"detail": "Select a nonzero service window."}, status=400)
         preset_key = (data.get("preset") or "").strip().lower()
         base = dict(self.PRESETS.get(preset_key, self.PRESETS["rcb_match"]))
 
         event_location = str(data.get("event_location") or base["event_location"])
         event_type = str(data.get("event_type") or base["event_type"])
-        crowd_size = max(50, int(data.get("crowd_size", base["crowd_size"])))
-        bus_capacity = max(15, int(data.get("bus_capacity", base["bus_capacity"])))
+        crowd_size = max(0, int(data.get("crowd_size", base["crowd_size"])))
+        bus_capacity = max(1, int(data.get("bus_capacity", base["bus_capacity"])))
         existing_buses_total = max(0, int(data.get("available_buses", base["existing_buses"])))
         event_end_time = str(data.get("event_end_time") or base["event_end_time"])
         drop_pct = float(data.get("demand_drop_pct", base["post_event_demand_drop_pct"]))
 
         depots_by_code = {
-            d.code: d for d in Depot.objects.select_related("operator").all()
+            d.code: d for d in Depot.objects.select_related("operator").filter(is_active=True)
         }
         target_code = str(data.get("target_depot_code") or base["target_depot_code"]).upper()
-        target_depot = depots_by_code.get(target_code) or Depot.objects.select_related("operator").first()
+        target_depot = depots_by_code.get(target_code)
+        if not target_depot:
+            return Response({"detail": "Unknown target depot. Seed the network or select an active depot."}, status=400)
 
         # Build Destination Demand Nodes
         raw_destinations = data.get("destinations") or base["destinations"]
+        weights = data.get("destination_weights")
+        if weights:
+            total = sum(weights.values())
+            raw_destinations = [
+                {"label": name, "share": weight / total, "existing_buses": weight}
+                for name, weight in weights.items()
+            ]
         demand_nodes: list[DemandNode] = []
         existing_sum_raw = sum(int(d.get("existing_buses", 1)) for d in raw_destinations) or 1
 
+        cumulative_share = 0
+        cumulative_existing = 0
         for idx, dest in enumerate(raw_destinations):
             share = float(dest.get("share", 1.0 / max(1, len(raw_destinations))))
-            dest_pax = int(round(crowd_size * share))
-            scaled_existing = int(
-                round(existing_buses_total * (int(dest.get("existing_buses", 1)) / existing_sum_raw))
+            cumulative_share += share
+            cumulative_existing += int(dest.get("existing_buses", 1))
+            dest_pax = round(crowd_size * cumulative_share) - sum(d.predicted_passengers for d in demand_nodes)
+            scaled_existing = round(existing_buses_total * cumulative_existing / existing_sum_raw) - sum(
+                d.existing_buses for d in demand_nodes
             )
             explicit_req = (
                 math.ceil(dest_pax / bus_capacity)
@@ -1590,11 +1642,30 @@ class InteractiveSimulationView(APIView):
             diff_ex = existing_buses_total - sum(d.existing_buses for d in demand_nodes)
             demand_nodes[0].existing_buses = max(0, demand_nodes[0].existing_buses + diff_ex)
 
+        for index, event in enumerate(data.get("parallel_events", []), 1):
+            depot = depots_by_code.get(event["depot_code"].upper())
+            if not depot:
+                return Response({"detail": "Unknown simultaneous event depot."}, status=400)
+            crowd_size += event["passengers"]
+            existing_buses_total += event["existing_buses"]
+            demand_nodes.append(DemandNode(
+                key=f"parallel-{index}", depot_id=depot.pk, depot_name=depot.name,
+                operator_code=depot.operator.code, allow_inter_operator=True,
+                latitude=depot.latitude, longitude=depot.longitude,
+                predicted_passengers=event["passengers"], bus_capacity=bus_capacity,
+                trips_per_bus=1, existing_buses=event["existing_buses"],
+                priority=PriorityChoices.CRITICAL,
+                destination_label=f"{index}. {depot.name} / {event['label']}",
+            ))
+
         # Build Donor Supply Nodes
         raw_sources = data.get("surplus_sources") or base["surplus_sources"]
         extra_surplus_override = data.get("surplus_buses_override")
         supply_nodes: list[SupplyNode] = []
 
+        receiving = {node.depot_id for node in demand_nodes}
+        raw_sources = [src for src in raw_sources
+                       if (donor := depots_by_code.get(src["depot_code"].upper())) and donor.pk not in receiving]
         for idx, src in enumerate(raw_sources):
             s_dep = depots_by_code.get(str(src.get("depot_code", "")).upper())
             if not s_dep or s_dep.id == target_depot.id:
@@ -1602,7 +1673,8 @@ class InteractiveSimulationView(APIView):
             avail_b = int(src.get("available_buses", 25))
             req_b = int(src.get("required_buses", 18))
             if extra_surplus_override is not None:
-                per_depot_surplus = max(0, int(round(int(extra_surplus_override) / max(1, len(raw_sources)))))
+                share, remainder = divmod(extra_surplus_override, len(raw_sources))
+                per_depot_surplus = share + int(idx < remainder)
                 avail_b = req_b + per_depot_surplus
 
             supply_nodes.append(
@@ -1653,7 +1725,7 @@ class InteractiveSimulationView(APIView):
             )
 
         # Build 4-Stage Simulation Timeline demonstrating dynamic bus movement & post-event reallocation
-        post_crowd = max(50, int(round(crowd_size * (1.0 - min(0.9, drop_pct / 100.0)))))
+        post_crowd = max(0, int(round(crowd_size * (1.0 - min(1, drop_pct / 100.0)))))
         post_required = math.ceil(post_crowd / bus_capacity)
         buses_to_return = min(
             allocated_total,
@@ -1726,11 +1798,13 @@ class InteractiveSimulationView(APIView):
                     "target_lng": target_depot.longitude,
                     "crowd_size": crowd_size,
                     "bus_capacity": bus_capacity,
+                    "event_start_time": data.get("event_start_time"),
                     "event_end_time": event_end_time,
                     "demand_drop_pct": drop_pct,
                 },
                 "kpis": {
                     "required_buses": required_total,
+                    "remaining_passengers": sum(max(0, row["predicted_passengers"] - row["after_buses"] * bus_capacity) for row in before_after_chart),
                     "available_buses_on_site": existing_buses_total,
                     "bus_shortage": shortage_total,
                     "surplus_buses_in_network": surplus_total,

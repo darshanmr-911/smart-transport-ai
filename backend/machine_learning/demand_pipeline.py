@@ -381,6 +381,7 @@ def predict_route_interval_demand(
     manual_crowd_override: int | None = None,
     persist: bool = False,
     is_simulation: bool = False,
+    bundle: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Predict passenger demand and required/shortage/surplus buses for a route & future time interval."""
     t_date = target_date or date(2026, 10, 18)
@@ -390,8 +391,7 @@ def predict_route_interval_demand(
     w_profile = WEATHER_PROFILES[weather_key]
     t_profile = TRAFFIC_FACTORS.get(traffic, TRAFFIC_FACTORS["Normal"])
 
-    bundle: dict[str, Any] | None = None
-    if PassengerRecord.objects.exists():
+    if bundle is None and PassengerRecord.objects.exists():
         bundle = load_or_train_best_bundle()
 
     days_in_month = calendar.monthrange(t_date.year, t_date.month)[1]

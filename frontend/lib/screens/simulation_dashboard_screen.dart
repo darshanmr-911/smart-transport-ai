@@ -22,6 +22,14 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
   double _busCapacity = 50;
   double _availableBuses = 35;
   double _demandDropPct = 65;
+  final _location = TextEditingController();
+  final _type = TextEditingController();
+  final _start = TextEditingController(text: '18:00');
+  final _weights = TextEditingController();
+  final _extra = TextEditingController();
+  final _surplus = TextEditingController();
+  List<dynamic> _depots = [];
+  String? _target;
   final _endTimeCtrl = TextEditingController(text: '23:00');
 
   Map<String, dynamic>? _simResult;
@@ -59,20 +67,43 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _runSimulation(usePresetExact: true),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final api = context.read<TransportProvider>().api;
+      try {
+        final options = await api.fetchSimulationPresets();
+        if (mounted) {
+          setState(() => _depots = options['available_depots'] as List);
+        }
+      } catch (error) {
+        if (mounted) setState(() => _error = error.toString());
+      }
+      if (mounted) await _runSimulation(usePresetExact: true);
+    });
   }
 
   @override
   void dispose() {
-    _endTimeCtrl.dispose();
+    for (final controller in [
+      _location,
+      _type,
+      _start,
+      _weights,
+      _extra,
+      _surplus,
+      _endTimeCtrl,
+    ]) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
   void _applyPreset(String key) {
     final p = _presetDefaults[key]!;
     setState(() {
+      _target = null;
+      for (final controller in [_location, _type, _weights, _extra, _surplus]) {
+        controller.clear();
+      }
       _selectedPreset = key;
       _crowdSize = p['crowd'] as double;
       _busCapacity = p['cap'] as double;
@@ -81,6 +112,48 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
       _endTimeCtrl.text = p['end'] as String;
     });
     _runSimulation(usePresetExact: true);
+  }
+
+  Map<String, dynamic> _customInputs() {
+    final weights = <String, int>{};
+    for (final line
+        in _weights.text.split('\n').where((line) => line.trim().isNotEmpty)) {
+      final parts = line.split('=');
+      if (parts.length != 2 ||
+          parts.first.trim().isEmpty ||
+          int.tryParse(parts.last.trim()) == null) {
+        throw const FormatException(
+          'Use one destination per line, e.g. Majestic=3',
+        );
+      }
+      weights[parts.first.trim()] = int.parse(parts.last.trim());
+    }
+    final events = <Map<String, dynamic>>[];
+    for (final line
+        in _extra.text.split('\n').where((line) => line.trim().isNotEmpty)) {
+      final parts = line.split(',').map((v) => v.trim()).toList();
+      if (parts.length != 4) {
+        throw const FormatException(
+          'Enter depot code, event, passengers, buses',
+        );
+      }
+      events.add({
+        'depot_code': parts[0],
+        'label': parts[1],
+        'passengers': parts[2],
+        'existing_buses': parts[3],
+      });
+    }
+    return {
+      if (_target != null) 'target_depot_code': _target,
+      if (_location.text.trim().isNotEmpty)
+        'event_location': _location.text.trim(),
+      if (_type.text.trim().isNotEmpty) 'event_type': _type.text.trim(),
+      if (_surplus.text.isNotEmpty) 'surplus_buses_override': _surplus.text,
+      if (weights.isNotEmpty) 'destination_weights': weights,
+      'parallel_events': events,
+      'event_start_time': _start.text.trim(),
+    };
   }
 
   Future<void> _runSimulation({bool usePresetExact = false}) async {
@@ -93,6 +166,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
           ? {'preset': _selectedPreset}
           : {
               'preset': _selectedPreset,
+              ..._customInputs(),
               'crowd_size': _crowdSize.round(),
               'bus_capacity': _busCapacity.round(),
               'available_buses': _availableBuses.round(),
@@ -199,14 +273,99 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                             ),
                           ),
                           const SizedBox(height: 10),
+                          ExpansionTile(
+                            title: const Text(
+                              'Location, destinations and simultaneous events',
+                            ),
+                            children: [
+                              DropdownButtonFormField<String>(
+                                key: ValueKey(_selectedPreset),
+                                initialValue: _target,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Receiving depot (preset by default)',
+                                ),
+                                items: [
+                                  for (final d in _depots)
+                                    DropdownMenuItem(
+                                      value: d['code'] as String,
+                                      child: Text(
+                                        "${d['code']} · ${d['name']}",
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (code) =>
+                                    setState(() => _target = code),
+                              ),
+                              TextField(
+                                controller: _location,
+                                decoration: const InputDecoration(
+                                  labelText: 'Event location label',
+                                ),
+                              ),
+                              TextField(
+                                controller: _type,
+                                decoration: const InputDecoration(
+                                  labelText: 'Event type',
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _start,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Start HH:mm',
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _endTimeCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'End HH:mm',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              TextField(
+                                controller: _surplus,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'Shared surplus buses (optional)',
+                                ),
+                              ),
+                              TextField(
+                                controller: _weights,
+                                maxLines: 3,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Destination weights, one per line',
+                                  hintText: 'Majestic=3\nSilk Board=2\nBanashankari=1',
+                                ),
+                              ),
+                              TextField(
+                                controller: _extra,
+                                maxLines: 3,
+                                decoration: const InputDecoration(
+                                  labelText: 'Other events in this window',
+                                  helperText: 'One per line: depot code, event, passengers, buses',
+                                  helperMaxLines: 2,
+                                  hintText: 'MYS, Fair, 500, 4',
+                                ),
+                              ),
+                            ],
+                          ),
                           Text(
                             'Passenger Crowd Size: ${_crowdSize.round()} pax',
                           ),
                           Slider(
                             value: _crowdSize,
-                            min: 500,
+                            min: 0,
                             max: 6000,
-                            divisions: 110,
+                            divisions: 120,
                             onChanged: (v) => setState(() => _crowdSize = v),
                           ),
                           Row(
@@ -238,9 +397,9 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                                     ),
                                     Slider(
                                       value: _availableBuses,
-                                      min: 5,
+                                      min: 0,
                                       max: 80,
-                                      divisions: 75,
+                                      divisions: 80,
                                       onChanged: (v) =>
                                           setState(() => _availableBuses = v),
                                     ),
@@ -301,6 +460,14 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                       spacing: 10,
                       runSpacing: 10,
                       children: [
+                        _SimKpiChip(
+                          label: 'Peak passengers',
+                          value: "${cfg['crowd_size']}",
+                        ),
+                        _SimKpiChip(
+                          label: 'Passengers still waiting',
+                          value: "${kpis['remaining_passengers']}",
+                        ),
                         _SimKpiChip(
                           label: 'Required Buses',
                           value: '${kpis['required_buses']}',
