@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/animations/smooth_page_route.dart';
+import '../core/theme/app_theme.dart';
 import '../core/utils/formatters.dart';
 import '../core/widgets/animated_counter_text.dart';
 import '../core/widgets/app_logo.dart';
@@ -431,7 +432,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       dense: true,
                       leading: Icon(
                         item.icon,
-                        color: item.accentColor,
+                        color: AppTheme.accentText(
+                          Theme.of(context),
+                          item.accentColor,
+                        ),
                         size: 20,
                       ),
                       title: Text(
@@ -795,7 +799,7 @@ class _DashboardWelcomeCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 19, 18, 19),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFE45145)],
+          colors: [Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFD32F2F)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -817,7 +821,7 @@ class _DashboardWelcomeCard extends StatelessWidget {
                 Text(
                   'GOOD ${_greeting()},',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.78),
+                    color: Colors.white,
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.1,
@@ -862,7 +866,7 @@ class _DashboardWelcomeCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
+                          color: Colors.white,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1002,7 +1006,7 @@ class _BackendConnectionBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFEBEE),
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFEF9A9A)),
       ),
@@ -1155,7 +1159,7 @@ class _MiniKpiTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
-              color: color,
+              color: AppTheme.accentText(theme, color),
             ),
           ),
           Text(
@@ -1226,7 +1230,14 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                         ),
                         borderRadius: BorderRadius.circular(13),
                       ),
-                      child: Icon(item.icon, color: item.accentColor, size: 21),
+                      child: Icon(
+                        item.icon,
+                        color: AppTheme.accentText(
+                          Theme.of(context),
+                          item.accentColor,
+                        ),
+                        size: 21,
+                      ),
                     ),
                     const Spacer(),
                     if (widget.chipText != null)
@@ -1236,7 +1247,7 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: theme.colorScheme.surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
@@ -1244,7 +1255,10 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: item.accentColor,
+                            color: AppTheme.accentText(
+                              Theme.of(context),
+                              item.accentColor,
+                            ),
                           ),
                         ),
                       ),
@@ -1270,7 +1284,10 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                         Icon(
                           Icons.arrow_forward_rounded,
                           size: 16,
-                          color: item.accentColor,
+                          color: AppTheme.accentText(
+                            Theme.of(context),
+                            item.accentColor,
+                          ),
                         ),
                       ],
                     ),
