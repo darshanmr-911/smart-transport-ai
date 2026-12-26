@@ -15,6 +15,7 @@ import requests
 import google.auth
 from google.auth.transport.requests import Request
 from django.conf import settings
+from django.db import transaction
 from django.contrib.auth.models import User
 from django.utils import timezone
 
@@ -162,6 +163,7 @@ def _attempt_fcm_push(notification: Notification) -> NotificationDeliveryAttempt
     )
 
 
+@transaction.atomic
 def dispatch_operational_notification(
     *,
     recipients: list[User],
@@ -186,7 +188,9 @@ def dispatch_operational_notification(
     """Create idempotent in-app notifications + optional FCM push attempts for all concerned recipients."""
     created_notifications: list[Notification] = []
 
-    for user in recipients:
+    # Lock in deterministic order so repeated concurrent dispatches see the first insert.
+    user_ids = {user.pk for user in recipients if user}
+    for user in User.objects.select_for_update().filter(pk__in=user_ids).order_by("pk"):
         if not user or not user.is_active:
             continue
 
@@ -235,14 +239,20 @@ def dispatch_operational_notification(
         )
 
         # Channel 2: Firebase Cloud Messaging push attempt
-        _attempt_fcm_push(notif)
+        if not is_simulation:
+            _attempt_fcm_push(notif)
         created_notifications.append(notif)
 
     return created_notifications
 
 
+@transaction.atomic
 def retry_notification_delivery(notification: Notification) -> dict[str, Any]:
     """Retry push delivery for a notification that previously failed or is awaiting retry."""
+    notification = Notification.objects.select_for_update().get(pk=notification.pk)
+    if notification.delivery_status == "PUSH_SENT" or notification.is_simulation:
+        return {"notification_id": notification.pk, "delivery_status": notification.delivery_status,
+                "retry_count": notification.retry_count}
     if notification.retry_count >= notification.max_retries and notification.delivery_status == "FAILED":
         # Allow explicit manual manager retry by granting one additional attempt window
         notification.max_retries = notification.retry_count + 1

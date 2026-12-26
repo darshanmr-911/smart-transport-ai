@@ -358,6 +358,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     if (!provider.isAuthenticated || provider.isManagerOrAdmin) return items;
     const allowed = {
       '/live-map',
+      '/crowd-monitoring',
       '/notifications',
       '/simulation',
       '/settings',

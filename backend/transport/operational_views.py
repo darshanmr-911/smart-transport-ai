@@ -668,7 +668,7 @@ class CrowdMonitoringView(APIView):
                     {"source": CrowdSourceChoices.HISTORICAL, "status": "ACTIVE", "live": True},
                     {"source": CrowdSourceChoices.EVENT_SCHEDULE, "status": "ACTIVE", "live": True},
                     {"source": CrowdSourceChoices.TICKETING, "status": "ACTIVE", "live": True},
-                    {"source": CrowdSourceChoices.SIMULATED_REALTIME, "status": "ACTIVE_SIMULATION_MODE", "live": True},
+                    {"source": CrowdSourceChoices.SIMULATED_REALTIME, "status": "ACTIVE_SIMULATION_MODE", "live": False},
                     {
                         "source": CrowdSourceChoices.CCTV_OPTIONAL,
                         "status": "OPTIONAL_CONNECTOR_NOT_CONNECTED",
@@ -745,7 +745,10 @@ class CrowdMonitoringView(APIView):
         )
         occ_pct = round((crowd_count / max(1, existing_buses * bus_capacity)) * 100.0, 1)
 
-        obs = CrowdObservation.objects.create(
+        simulated = source == CrowdSourceChoices.SIMULATED_REALTIME
+        if source not in CrowdSourceChoices.values or bus_capacity < 1 or existing_buses < 0:
+            return Response({"detail": "Invalid crowd source, capacity or bus count."}, status=400)
+        obs = CrowdObservation(
             depot=depot,
             route=route,
             event=event,
@@ -755,14 +758,17 @@ class CrowdMonitoringView(APIView):
             bus_occupancy_pct=occ_pct,
             source=source,
             reported_by=request.user,
-            is_simulation=False,
+            is_simulation=simulated,
             notes=str(data.get("notes") or ""),
         )
+
+        if not simulated:
+            obs.save()
 
         # Automatically recalculate demand, detect shortage or drop, and trigger OR-Tools or Reallocation!
         required_buses = math.ceil(crowd_count / max(1, bus_capacity))
         shortage = max(0, required_buses - existing_buses)
-        auto_materialize = bool(data.get("auto_recommend_transfers", True))
+        auto_materialize = not simulated and bool(data.get("auto_recommend_transfers", True))
 
         generated_plan = None
         created_transfers = []
@@ -774,31 +780,32 @@ class CrowdMonitoringView(APIView):
                 if shortage >= 10 or occ_pct >= 130.0
                 else PriorityChoices.HIGH
             )
-            recipients = resolve_concerned_managers(destination_depot=depot)
-            dispatch_operational_notification(
-                recipients=recipients,
-                title=f"Crowd Surge & Bus Shortage at {location_name} ({crowd_count:,} Pax, -{shortage} Buses)",
-                trigger_type=(
-                    NotificationTriggerChoices.EMERGENCY_SHORTAGE
-                    if priority == PriorityChoices.CRITICAL
-                    else NotificationTriggerChoices.DEMAND_INCREASE
-                ),
-                event_name=event.name if event else "Live Crowd Monitoring",
-                source_depot="Nearby Eligible Depots",
-                destination_depot_or_route=location_name,
-                predicted_passenger_demand=crowd_count,
-                existing_bus_count=existing_buses,
-                required_bus_count=required_buses,
-                recommended_transfer_count=shortage,
-                estimated_transfer_time_mins=30,
-                priority_level=priority,
-                reason=(
-                    f"Reported crowd of {crowd_count:,} passengers at {location_name} ({source}) "
-                    f"requires {required_buses} buses vs {existing_buses} existing."
-                ),
-                approval_status="OPTIMIZING",
-                dedup_key=f"crowd-surge-{obs.id}",
-            )
+            if not simulated:
+                recipients = resolve_concerned_managers(destination_depot=depot)
+                dispatch_operational_notification(
+                    recipients=recipients,
+                    title=f"Crowd Surge & Bus Shortage at {location_name} ({crowd_count:,} Pax, -{shortage} Buses)",
+                    trigger_type=(
+                        NotificationTriggerChoices.EMERGENCY_SHORTAGE
+                        if priority == PriorityChoices.CRITICAL
+                        else NotificationTriggerChoices.DEMAND_INCREASE
+                    ),
+                    event_name=event.name if event else "Live Crowd Monitoring",
+                    source_depot="Nearby Eligible Depots",
+                    destination_depot_or_route=location_name,
+                    predicted_passenger_demand=crowd_count,
+                    existing_bus_count=existing_buses,
+                    required_bus_count=required_buses,
+                    recommended_transfer_count=shortage,
+                    estimated_transfer_time_mins=30,
+                    priority_level=priority,
+                    reason=(
+                        f"Reported crowd of {crowd_count:,} passengers at {location_name} ({source}) "
+                        f"requires {required_buses} buses vs {existing_buses} existing."
+                    ),
+                    approval_status="OPTIMIZING",
+                    dedup_key=f"crowd-surge-{obs.id}",
+                )
 
             donor_depots = Depot.objects.select_related("operator").filter(is_active=True).exclude(id=depot.id)
             supplies = [build_live_depot_supply_node(d, is_simulation=False) for d in donor_depots]
@@ -832,7 +839,7 @@ class CrowdMonitoringView(APIView):
                     is_simulation=False,
                     notify_callback=notify_transfer_recommended,
                 )
-        else:
+        elif not simulated:
             # Crowd decreased or within capacity -> evaluate whether active borrowed buses at this depot can be released!
             reallocation_check = evaluate_post_peak_reallocation(
                 current_demand_by_depot={depot.id: crowd_count},
@@ -845,6 +852,7 @@ class CrowdMonitoringView(APIView):
 
         return Response(
             {
+                "is_simulation": simulated,
                 "observation_id": obs.id,
                 "location_name": location_name,
                 "observed_crowd_count": crowd_count,
@@ -1353,7 +1361,7 @@ class NotificationRetryView(APIView):
     permission_classes = [IsManagerOrAdmin]
 
     def post(self, request, notification_id: int):
-        notif = get_object_or_404(Notification, id=notification_id)
+        notif = get_object_or_404(Notification, id=notification_id, recipient=request.user, is_simulation=False)
         return Response(retry_notification_delivery(notif))
 
 
@@ -1363,7 +1371,7 @@ class NotificationInlineDecisionView(APIView):
     permission_classes = [IsManagerOrAdmin]
 
     def post(self, request, notification_id: int):
-        notif = get_object_or_404(Notification.objects.select_related("transfer"), id=notification_id)
+        notif = get_object_or_404(Notification.objects.select_related("transfer"), id=notification_id, recipient=request.user, is_simulation=False)
         if not notif.transfer_id:
             return Response(
                 {"detail": "This notification is informational and has no linked transfer to approve."},
@@ -1450,7 +1458,33 @@ class ParallelEventInput(serializers.Serializer):
     existing_buses = serializers.IntegerField(min_value=0, max_value=10000)
 
 
+class SimulationDestination(serializers.Serializer):
+    label = serializers.CharField(max_length=150)
+    share = serializers.FloatField(min_value=0, max_value=1)
+    existing_buses = serializers.IntegerField(min_value=0, required=False)
+    required_buses = serializers.IntegerField(min_value=0, required=False)
+
+
+class SimulationSource(serializers.Serializer):
+    depot_code = serializers.CharField(max_length=30)
+    available_buses = serializers.IntegerField(min_value=0, required=False)
+    required_buses = serializers.IntegerField(min_value=0, required=False)
+
+
 class SimulationInput(serializers.Serializer):
+    destinations = serializers.ListField(child=SimulationDestination(), max_length=50, required=False)
+    surplus_sources = serializers.ListField(child=SimulationSource(), max_length=50, required=False)
+
+    def validate_destinations(self, values):
+        if values and not math.isclose(sum(item["share"] for item in values), 1, abs_tol=1e-6):
+            raise serializers.ValidationError("Destination shares must add up to one.")
+        return values
+
+    def validate_surplus_sources(self, values):
+        if len({item["depot_code"].upper() for item in values}) != len(values):
+            raise serializers.ValidationError("Each donor depot can appear only once.")
+        return values
+
     preset = serializers.CharField(required=False)
     event_type = serializers.CharField(required=False)
     event_location = serializers.CharField(required=False)
@@ -1566,12 +1600,10 @@ class InteractiveSimulationView(APIView):
     def post(self, request):
         form = SimulationInput(data=request.data)
         form.is_valid(raise_exception=True)
-        data = {**request.data, **form.validated_data}
+        data = dict(form.validated_data)
         for key in ("event_start_time", "event_end_time"):
             if key in data:
                 data[key] = data[key].strftime("%H:%M")
-        if data.get("event_start_time") == data.get("event_end_time") and "event_start_time" in data:
-            return Response({"detail": "Select a nonzero service window."}, status=400)
         preset_key = (data.get("preset") or "").strip().lower()
         base = dict(self.PRESETS.get(preset_key, self.PRESETS["rcb_match"]))
 
@@ -1581,6 +1613,8 @@ class InteractiveSimulationView(APIView):
         bus_capacity = max(1, int(data.get("bus_capacity", base["bus_capacity"])))
         existing_buses_total = max(0, int(data.get("available_buses", base["existing_buses"])))
         event_end_time = str(data.get("event_end_time") or base["event_end_time"])
+        if data.get("event_start_time") == event_end_time:
+            return Response({"detail": "Select a nonzero service window."}, status=400)
         drop_pct = float(data.get("demand_drop_pct", base["post_event_demand_drop_pct"]))
 
         depots_by_code = {
@@ -1595,13 +1629,18 @@ class InteractiveSimulationView(APIView):
         raw_destinations = data.get("destinations") or base["destinations"]
         weights = data.get("destination_weights")
         if weights:
+            if len(weights) > 50 or any(not name.strip() for name in weights):
+                return Response({"detail": "Use 1–50 named destinations."}, status=400)
             total = sum(weights.values())
             raw_destinations = [
                 {"label": name, "share": weight / total, "existing_buses": weight}
                 for name, weight in weights.items()
             ]
         demand_nodes: list[DemandNode] = []
-        existing_sum_raw = sum(int(d.get("existing_buses", 1)) for d in raw_destinations) or 1
+        existing_sum_raw = sum(int(d.get("existing_buses", 1)) for d in raw_destinations)
+        if not existing_sum_raw:
+            raw_destinations = [dict(d, existing_buses=1) for d in raw_destinations]
+            existing_sum_raw = len(raw_destinations)
 
         cumulative_share = 0
         cumulative_existing = 0
@@ -1726,12 +1765,23 @@ class InteractiveSimulationView(APIView):
 
         # Build 4-Stage Simulation Timeline demonstrating dynamic bus movement & post-event reallocation
         post_crowd = max(0, int(round(crowd_size * (1.0 - min(1, drop_pct / 100.0)))))
-        post_required = math.ceil(post_crowd / bus_capacity)
+        post_required = sum(math.ceil(round(row["predicted_passengers"] * (1 - drop_pct / 100)) / bus_capacity)
+                            for row in before_after_chart)
         buses_to_return = min(
             allocated_total,
             max(0, (existing_buses_total + allocated_total) - post_required),
         )
-        max_travel = max((a["estimated_travel_mins"] for a in plan["allocations"]), default=25)
+        max_travel = max((a["estimated_travel_mins"] for a in plan["allocations"]), default=0)
+        end = datetime.strptime(event_end_time, "%H:%M")
+        start = datetime.strptime(data.get("event_start_time", "00:00"), "%H:%M")
+        if end <= start:
+            end += timedelta(days=1)
+        lead_time = max_travel + 15 if allocated_total else 0
+        approval_deadline = end - timedelta(minutes=lead_time)
+        for allocation in plan["allocations"]:
+            departure = end - timedelta(minutes=allocation["estimated_travel_mins"])
+            allocation["dispatch_by"] = departure.strftime("%H:%M")
+            allocation["previous_day"] = departure.date() < end.date()
 
         timeline = [
             {
@@ -1799,6 +1849,8 @@ class InteractiveSimulationView(APIView):
                     "crowd_size": crowd_size,
                     "bus_capacity": bus_capacity,
                     "event_start_time": data.get("event_start_time"),
+                    "approval_by": approval_deadline.strftime("%H:%M") if allocated_total else None,
+                    "preposition_required": approval_deadline < start,
                     "event_end_time": event_end_time,
                     "demand_drop_pct": drop_pct,
                 },

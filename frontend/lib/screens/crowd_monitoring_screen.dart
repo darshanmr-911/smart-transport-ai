@@ -97,8 +97,10 @@ class _CrowdMonitoringScreenState extends State<CrowdMonitoringScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Crowd processed: Shortage=${res['shortage_buses']} buses · '
-            'Transfers recommended=${(res['created_transfers'] as List).length}',
+            res['is_simulation'] == true
+                ? "Simulation only · Shortage ${res['shortage_buses']} buses · No requests sent"
+                : 'Crowd processed: Shortage=${res['shortage_buses']} buses · '
+                      'Transfers recommended=${(res['created_transfers'] as List).length}',
           ),
         ),
       );
@@ -193,7 +195,7 @@ class _CrowdMonitoringScreenState extends State<CrowdMonitoringScreen> {
                                             : Colors.grey,
                                       ),
                                       label: Text(
-                                        '${s['source']}: ${isLive ? 'ACTIVE' : 'NOT CONNECTED'}',
+                                        '${s['source']}: ${s['status']}',
                                         style: const TextStyle(fontSize: 11.5),
                                       ),
                                     );

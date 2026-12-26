@@ -318,6 +318,10 @@ class WorkflowNotificationsAndSimulationTests(TestCase):
         self.assertEqual(data["kpis"]["recommended_transfers_count"], 7)
         self.assertEqual(data["kpis"]["remaining_passengers"], 1400)
         self.assertEqual(BusTransfer.objects.count(), before)
+        payload["event_start_time"] = "22:59"
+        short = self.client.post("/api/v2/simulation/", payload, format="json", **headers).json()
+        self.assertTrue(short["configuration"]["preposition_required"])
+        self.assertTrue(all(row["dispatch_by"] for row in short["recommended_transfers"]))
         payload["event_end_time"] = "26:00"
         self.assertEqual(self.client.post("/api/v2/simulation/", payload, format="json", **headers).status_code, 400)
 
@@ -335,3 +339,44 @@ class WorkflowNotificationsAndSimulationTests(TestCase):
                 if endpoint == "map-overview":
                     from .models import Route
                     self.assertEqual(len(response.json()["route_corridors"]), Route.objects.filter(is_active=True).count())
+
+    def test_simulated_surge_never_dispatches_and_real_surge_notifies(self):
+        from .models import CrowdObservation
+        headers = self._auth("superadmin")
+        payload = {"depot_id": Depot.objects.get(code="RMN").pk, "source": "SIMULATED_REALTIME",
+                   "observed_crowd_count": 2000, "existing_buses": 20, "bus_capacity": 50}
+        def counts():
+            return CrowdObservation.objects.count(), BusTransfer.objects.count(), Notification.objects.count()
+
+        before = counts()
+        result = self.client.post("/api/v2/crowd/", payload, format="json", **headers)
+        self.assertEqual(result.status_code, 201, result.content)
+        self.assertEqual(result.json()["shortage_buses"], 20)
+        self.assertTrue(result.json()["optimization_plan"]["allocations"])
+        self.assertEqual(counts(), before)
+        payload["source"] = "MANUAL_MANAGER"
+        result = self.client.post("/api/v2/crowd/", payload, format="json", **headers)
+        self.assertEqual(result.status_code, 201, result.content)
+        self.assertTrue(all(a > b for a, b in zip(counts(), before)))
+
+    def test_match_destination_requests_can_be_approved_from_inbox(self):
+        headers = self._auth("superadmin")
+        stadium = Depot.objects.get(code="CSH")
+        targets = [("Majestic", 1500, 18), ("Silk Board", 1000, 11), ("Banashankari", 500, 6)]
+        result = self.client.post("/api/v2/allocations/optimize/", {
+            "demands": [{"depot_id": stadium.pk, "destination_label": label,
+                         "predicted_passengers": count, "existing_buses": buses,
+                         "trips_per_bus": 1, "bus_capacity": 50} for label, count, buses in targets],
+            "materialize": True,
+        }, format="json", **headers)
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(result.json()["plan"]["total_shortage_buses"], 25)
+        transfers = result.json()["created_transfers"]
+        self.assertTrue(transfers)
+        for transfer in transfers:
+            note = Notification.objects.get(transfer_id=transfer["id"], recipient__username="superadmin")
+            decision = self.client.post(f"/api/v2/notifications/{note.pk}/decision/",
+                                        {"action": "APPROVE", "approve_all_stages": True},
+                                        format="json", **headers)
+            self.assertEqual(decision.status_code, 200, decision.content)
+            self.assertEqual(decision.json()["transfer"]["lifecycle_status"], "APPROVED")

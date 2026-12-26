@@ -34,6 +34,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
 
   Map<String, dynamic>? _simResult;
   bool _isRunning = true;
+  int _requestId = 0;
   int _activeTimelineIndex = 2;
   String? _error;
 
@@ -157,6 +158,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
   }
 
   Future<void> _runSimulation({bool usePresetExact = false}) async {
+    final id = ++_requestId;
     setState(() {
       _isRunning = true;
       _error = null;
@@ -176,13 +178,13 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
       final res = await context.read<TransportProvider>().api.runSimulation(
         payload,
       );
-      if (!mounted) return;
+      if (!mounted || _requestId != id) return;
       setState(() => _simResult = res);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _requestId != id) return;
       setState(() => _error = e.toString());
     } finally {
-      if (mounted) setState(() => _isRunning = false);
+      if (mounted && _requestId == id) setState(() => _isRunning = false);
     }
   }
 
@@ -362,6 +364,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                             'Passenger Crowd Size: ${_crowdSize.round()} pax',
                           ),
                           Slider(
+                            onChangeEnd: (_) => _runSimulation(),
                             value: _crowdSize,
                             min: 0,
                             max: 6000,
@@ -378,6 +381,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                                       'Bus Capacity: ${_busCapacity.round()} seats',
                                     ),
                                     Slider(
+                                      onChangeEnd: (_) => _runSimulation(),
                                       value: _busCapacity,
                                       min: 30,
                                       max: 65,
@@ -396,6 +400,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                                       'Existing On-Site Buses: ${_availableBuses.round()}',
                                     ),
                                     Slider(
+                                      onChangeEnd: (_) => _runSimulation(),
                                       value: _availableBuses,
                                       min: 0,
                                       max: 80,
@@ -418,6 +423,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                                       'Post-Event Demand Drop: ${_demandDropPct.round()}%',
                                     ),
                                     Slider(
+                                      onChangeEnd: (_) => _runSimulation(),
                                       value: _demandDropPct,
                                       min: 20,
                                       max: 85,
@@ -444,11 +450,11 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  if (_isRunning && _simResult == null)
+                  if (_isRunning)
                     const BusLoadingWidget(
                       message: 'Running OR-Tools simulation & timeline...',
                     )
-                  else if (_error != null && _simResult == null)
+                  else if (_error != null)
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
@@ -456,6 +462,10 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                       ),
                     )
                   else ...[
+                    if (cfg['approval_by'] != null)
+                      Text(
+                        "Request approvals by ${cfg['approval_by']} · ${cfg['preposition_required'] == true ? 'Arrange buses before the event starts' : 'Includes 15 minutes for approval'}",
+                      ),
                     Wrap(
                       spacing: 10,
                       runSpacing: 10,
@@ -759,7 +769,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                                     ),
                                   ),
                                   subtitle: Text(
-                                    '${a['distance_km']} km · ETA ${a['estimated_travel_mins']} min · Cost ₹${a['total_cost_inr']}',
+                                    '${a['distance_km']} km · Dispatch by ${a['dispatch_by']}${a['previous_day'] == true ? ' (previous day)' : ''} · ETA ${a['estimated_travel_mins']} min · Cost ₹${a['total_cost_inr']}',
                                   ),
                                   trailing: StatusBadge(
                                     label: '+${a['allocated_buses']} buses',
