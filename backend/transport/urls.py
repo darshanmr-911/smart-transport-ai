@@ -10,6 +10,7 @@ from .auth_views import (
     UserManagementDetailView,
     UserManagementListCreateView,
 )
+from .dataset_views import DatasetImportListUploadView, DatasetProvenanceView
 from .views import (
     AIRecommendationsView,
     AutomaticAlertsView,
@@ -33,6 +34,9 @@ urlpatterns = [
     path("auth/demo-roles/", DemoRolesDirectoryView.as_view(), name="api-auth-demo-roles"),
     path("users/", UserManagementListCreateView.as_view(), name="api-users-list"),
     path("users/<int:user_id>/", UserManagementDetailView.as_view(), name="api-users-detail"),
+    # Dataset Import & Provenance Auditing
+    path("datasets/import/", DatasetImportListUploadView.as_view(), name="api-datasets-import"),
+    path("datasets/provenance/", DatasetProvenanceView.as_view(), name="api-datasets-provenance"),
     # Preserved Core v1 Endpoints
     path("dashboard/", DashboardSummaryView.as_view(), name="api-dashboard"),
     path("calendar/", DemandCalendarView.as_view(), name="api-calendar"),
