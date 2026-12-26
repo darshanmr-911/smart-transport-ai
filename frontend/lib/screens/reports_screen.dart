@@ -143,7 +143,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                   size: 16,
                                   color: selected
                                       ? Colors.white
-                                      : const Color(0xFF0D47A1),
+                                      : theme.colorScheme.primary,
                                 ),
                                 label: Text(label),
                                 selected: selected,
@@ -243,10 +243,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                     vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFF8FAFC),
+                                    color: theme.colorScheme.surfaceContainerHigh,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: const Color(0xFFE2E8F0),
+                                      color: theme.colorScheme.outlineVariant,
                                     ),
                                   ),
                                   child: Column(
@@ -279,7 +279,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                               scrollDirection: Axis.horizontal,
                               child: DataTable(
                                 headingRowColor: WidgetStateProperty.all(
-                                  const Color(0xFFEFF6FF),
+                                  theme.colorScheme.surfaceContainerHighest,
                                 ),
                                 columns: headers
                                     .map(
