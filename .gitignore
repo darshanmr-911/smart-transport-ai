@@ -1,3 +1,10 @@
+# Environment & Secrets
+.env
+backend/.env
+*.pem
+*firebase-adminsdk*.json
+backend/machine_learning/artifacts/*.joblib
+
 # Python & Django
 .venv/
 backend/.venv/

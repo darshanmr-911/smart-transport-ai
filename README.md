@@ -1,6 +1,21 @@
 # Smart Transport AI
 
-**AI-Based Dynamic Public Transportation Demand Prediction and Route Recommendation**
+## Dynamic fleet optimization
+
+The Flutter client includes the original eight modules and sixteen fleet, demand and administration modules. Django serves forecasts, simulation, approval requests and notification history. See [the operator and developer guide](docs/fleet.md) for setup, architecture, ER diagram, API examples, deployment, test results and limitations.
+
+For this checkout the local SQLite database is already seeded. Open two terminals in the project root.
+
+```sh
+# Terminal 1
+./dev.sh api
+# Terminal 2
+./dev.sh macos
+```
+
+Use the debug login selector on a local demo database only. Start with Simulation to explore a crowd change without writing operational transfers.
+
+## Original analytics modules
 
 Smart Transport AI is a full-stack public transit intelligence platform built for **Ramanagara** and **Harohalli** KSRTC depots. It combines a **Django + Django REST Framework + Scikit-Learn** backend with a responsive **Flutter (Material 3, Android & Web)** frontend to forecast route-level ridership (Shakthi vs Non-Shakthi), model festival and weather surges, monitor live bus occupancy, generate automatic operational alerts, recommend extra bus allocations and inter-depot bus transfers, and export formatted **PDF** and **Excel** reports.
 
@@ -76,14 +91,18 @@ source backend/.venv/bin/activate
 # 2. Install Python dependencies
 pip install -r backend/requirements.txt
 
-# 3. Apply SQLite database migrations
+# 3. Use SQLite for a single-user demo
+export DB_ENGINE=sqlite
+# Apply migrations
 python backend/manage.py migrate
 
-# 4. Load all 2,607 depot rows + seed default fleet & live bus occupancy
+# 4. Fresh demo database only. Loading replaces passenger and occupancy rows.
 python backend/manage.py load_depot_data
+python backend/manage.py seed_transport_network
+python backend/manage.py train_demand_models
 
 # 5. Start the Django REST API server on port 8000
-python backend/manage.py runserver 0.0.0.0:8000
+python backend/manage.py runserver 127.0.0.1:8000
 ```
 
 ### Verify Backend Health & Unit Tests

@@ -91,6 +91,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final allAlerts = (_alertsPayload?['alerts'] as List<dynamic>?) ?? [];
     final sevCounts =
         (_alertsPayload?['severity_counts'] as Map<String, dynamic>?) ?? {};
@@ -98,11 +99,12 @@ class _AlertsScreenState extends State<AlertsScreen> {
     final filtered = _selectedSeverity == 'All'
         ? allAlerts
         : allAlerts
-            .where(
-              (a) =>
-                  (a as Map<String, dynamic>)['severity'] == _selectedSeverity,
-            )
-            .toList();
+              .where(
+                (a) =>
+                    (a as Map<String, dynamic>)['severity'] ==
+                    _selectedSeverity,
+              )
+              .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -162,148 +164,132 @@ class _AlertsScreenState extends State<AlertsScreen> {
                           message: 'Scanning fleet capacity, crowd & weather alerts...',
                         )
                       : _error != null && _alertsPayload == null
-                          ? Center(child: Text('Error: $_error'))
-                          : filtered.isEmpty
-                              ? const Center(
-                                  child: Text('No active alerts for this filter.'),
-                                )
-                              : ListView.builder(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 6,
-                                  ),
-                                  itemCount: filtered.length,
-                                  itemBuilder: (context, idx) {
-                                    final alert =
-                                        filtered[idx] as Map<String, dynamic>;
-                                    final severity =
-                                        (alert['severity'] as String?) ?? 'High';
-                                    final type =
-                                        (alert['type'] as String?) ?? '';
-                                    final accent = AppTheme.badgeColor(severity);
+                      ? Center(child: Text('Error: $_error'))
+                      : filtered.isEmpty
+                      ? const Center(
+                          child: Text('No active alerts for this filter.'),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 6,
+                          ),
+                          itemCount: filtered.length,
+                          itemBuilder: (context, idx) {
+                            final alert = filtered[idx] as Map<String, dynamic>;
+                            final severity =
+                                (alert['severity'] as String?) ?? 'High';
+                            final type = (alert['type'] as String?) ?? '';
+                            final accent = AppTheme.badgeColor(severity);
 
-                                    return Card(
-                                      margin: const EdgeInsets.only(bottom: 12),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                        side: BorderSide(
-                                          color: accent.withValues(alpha: 0.35),
-                                          width: 1.2,
-                                        ),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(16),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.all(9),
-                                                  decoration: BoxDecoration(
-                                                    color: accent.withValues(
-                                                      alpha: 0.12,
-                                                    ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          10,
-                                                        ),
-                                                  ),
-                                                  child: Icon(
-                                                    _alertIcon(type),
-                                                    color: accent,
-                                                    size: 22,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 10),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      Text(
-                                                        (alert['title']
-                                                                as String?) ??
-                                                            '',
-                                                        style: const TextStyle(
-                                                          fontSize: 15,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                        ),
-                                                      ),
-                                                      const SizedBox(height: 2),
-                                                      Text(
-                                                        '${_alertTypeLabel(type)}  •  Depot: ${alert['depot']}',
-                                                        style: const TextStyle(
-                                                          fontSize: 11.5,
-                                                          color: Color(
-                                                            0xFF64748B,
-                                                          ),
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                StatusBadge(label: severity),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 10),
-                                            Text(
-                                              (alert['message'] as String?) ??
-                                                  '',
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                                color: Color(0xFF1E293B),
-                                              ),
-                                            ),
-                                            const SizedBox(height: 10),
-                                            Container(
-                                              padding: const EdgeInsets.all(10),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFFF8FAFC),
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                                border: Border.all(
-                                                  color: const Color(
-                                                    0xFFE2E8F0,
-                                                  ),
-                                                ),
-                                              ),
-                                              child: Row(
-                                                children: [
-                                                  const Icon(
-                                                    Icons.check_circle_outline,
-                                                    size: 17,
-                                                    color: Color(0xFF00796B),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Expanded(
-                                                    child: Text(
-                                                      'Recommended Action: ${alert['recommended_action']}',
-                                                      style: const TextStyle(
-                                                        fontSize: 12.5,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        color: Color(
-                                                          0xFF00695C,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                side: BorderSide(
+                                  color: accent.withValues(alpha: 0.35),
+                                  width: 1.2,
                                 ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(9),
+                                          decoration: BoxDecoration(
+                                            color: accent.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            _alertIcon(type),
+                                            color: accent,
+                                            size: 22,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                (alert['title'] as String?) ??
+                                                    '',
+                                                style: const TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '${_alertTypeLabel(type)}  •  Depot: ${alert['depot']}',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  color: theme
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        StatusBadge(label: severity),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      (alert['message'] as String?) ?? '',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: theme.colorScheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF8FAFC),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: const Color(0xFFE2E8F0),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.check_circle_outline,
+                                            size: 17,
+                                            color: Color(0xFF00796B),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              'Recommended Action: ${alert['recommended_action']}',
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF00695C),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                 ),
               ],
             ),

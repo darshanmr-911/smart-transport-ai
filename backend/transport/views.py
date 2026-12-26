@@ -2,6 +2,8 @@
 
 import random
 
+from .permissions import IsManagerOrAdmin
+
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -314,6 +316,8 @@ class FleetManagementView(APIView):
 class FleetDetailUpdateView(APIView):
     """Update fleet status counts for a specific depot."""
 
+    permission_classes = [IsManagerOrAdmin]
+
     def patch(self, request, depot_name: str):
         depot_norm = normalize_depot(depot_name)
         if depot_norm not in (DepotChoices.RAMANAGARA, DepotChoices.HAROHALLI):
@@ -367,6 +371,8 @@ class LiveOccupancyView(APIView):
 
 class SimulateOccupancyView(APIView):
     """Simulate real-time passenger boarding/alighting fluctuations across tracked buses."""
+
+    permission_classes = [IsManagerOrAdmin]
 
     def post(self, request):
         depot = request.data.get("depot") or request.query_params.get("depot", "All")

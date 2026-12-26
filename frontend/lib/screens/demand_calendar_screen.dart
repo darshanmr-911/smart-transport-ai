@@ -77,7 +77,8 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<TransportProvider>();
     final months = (_calendarData?['months'] as List<dynamic>?) ?? [];
-    final detail = _calendarData?['selected_month_detail'] as Map<String, dynamic>?;
+    final detail =
+        _calendarData?['selected_month_detail'] as Map<String, dynamic>?;
 
     return Scaffold(
       appBar: AppBar(
@@ -110,13 +111,22 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                       children: [
                         const Text(
                           '12-Month Passenger Forecast Grid',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                         const Spacer(),
                         SegmentedButton<int>(
                           segments: const [
-                            ButtonSegment<int>(value: 2025, label: Text('2025')),
-                            ButtonSegment<int>(value: 2026, label: Text('2026')),
+                            ButtonSegment<int>(
+                              value: 2025,
+                              label: Text('2025'),
+                            ),
+                            ButtonSegment<int>(
+                              value: 2026,
+                              label: Text('2026'),
+                            ),
                           ],
                           selected: {provider.selectedYear},
                           showSelectedIcon: false,
@@ -135,7 +145,11 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                           padding: const EdgeInsets.all(20),
                           child: Column(
                             children: [
-                              const Icon(Icons.error_outline, color: Colors.red, size: 36),
+                              const Icon(
+                                Icons.error_outline,
+                                color: Colors.red,
+                                size: 36,
+                              ),
                               const SizedBox(height: 8),
                               Text('Failed to load calendar: $_error'),
                               const SizedBox(height: 12),
@@ -158,12 +172,13 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: months.length,
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: crossCount,
-                              mainAxisSpacing: 10,
-                              crossAxisSpacing: 10,
-                              childAspectRatio: 1.48,
-                            ),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: crossCount,
+                                  mainAxisSpacing: 10,
+                                  crossAxisSpacing: 10,
+                                  childAspectRatio: 1.48,
+                                ),
                             itemBuilder: (context, idx) {
                               final m = months[idx] as Map<String, dynamic>;
                               final mNo = (m['month_no'] as num).toInt();
@@ -183,7 +198,9 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                           duration: const Duration(milliseconds: 350),
                           switchInCurve: Curves.easeOutCubic,
                           child: _SelectedMonthDetailCard(
-                            key: ValueKey('${detail['year']}-${detail['month_no']}'),
+                            key: ValueKey(
+                              '${detail['year']}-${detail['month_no']}',
+                            ),
                             detail: detail,
                           ),
                         ),
@@ -216,17 +233,20 @@ class _MonthGridTile extends StatelessWidget {
     final theme = Theme.of(context);
     final badge = (monthData['demand_badge'] as String?) ?? 'Medium';
     final total = AppFormatters.compact(monthData['total'] as num?);
-    final extraBuses = (monthData['additional_buses_needed'] as num?)?.toInt() ?? 0;
+    final extraBuses =
+        (monthData['additional_buses_needed'] as num?)?.toInt() ?? 0;
 
     return Card(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: isSelected ? theme.colorScheme.primary : const Color(0xFFE2E8F0),
+          color: isSelected ? theme.colorScheme.primary : theme.dividerColor,
           width: isSelected ? 2.2 : 1.0,
         ),
       ),
-      color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+      color: isSelected
+          ? theme.colorScheme.primaryContainer
+          : theme.cardTheme.color ?? theme.colorScheme.surface,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -244,8 +264,8 @@ class _MonthGridTile extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                       fontSize: 13.5,
                       color: isSelected
-                          ? theme.colorScheme.primary
-                          : const Color(0xFF0F172A),
+                          ? theme.colorScheme.onPrimaryContainer
+                          : theme.colorScheme.onSurface,
                     ),
                   ),
                   const Spacer(),
@@ -257,10 +277,10 @@ class _MonthGridTile extends StatelessWidget {
                 children: [
                   Text(
                     '$total pax',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -273,9 +293,14 @@ class _MonthGridTile extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: extraBuses > 0
-                          ? const Color(0xFFC62828)
-                          : const Color(0xFF2E7D32),
+                      color: isSelected
+                          ? theme.colorScheme.onPrimaryContainer
+                          : AppTheme.accentText(
+                              theme,
+                              extraBuses > 0
+                                  ? const Color(0xFFC62828)
+                                  : const Color(0xFF2E7D32),
+                            ),
                     ),
                   ),
                 ],
@@ -304,7 +329,8 @@ class _SelectedMonthDetailCard extends StatelessWidget {
     final operatingBuses = (detail['operating_buses'] as num?)?.toInt() ?? 0;
     final availableBuses = (detail['available_buses'] as num?)?.toInt() ?? 0;
     final requiredBuses = (detail['required_buses'] as num?)?.toInt() ?? 0;
-    final additionalNeeded = (detail['additional_buses_needed'] as num?)?.toInt() ?? 0;
+    final additionalNeeded =
+        (detail['additional_buses_needed'] as num?)?.toInt() ?? 0;
 
     final peakDays = (detail['peak_days'] as List<dynamic>?) ?? [];
     final dailyBreakdown = (detail['daily_breakdown'] as List<dynamic>?) ?? [];
@@ -343,19 +369,22 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                     _DetailStatBox(
                       title: 'Total Demand',
                       numericValue: total,
-                      subtitle: 'Avg ${AppFormatters.number(detail['average_daily'] as num?)} / day',
+                      subtitle:
+                          'Avg ${AppFormatters.number(detail['average_daily'] as num?)} / day',
                       accent: AppTheme.primaryBlue,
                     ),
                     _DetailStatBox(
                       title: 'Shakthi Scheme',
                       numericValue: shakthi,
-                      subtitle: '${shakthiPct.toStringAsFixed(1)}% of total ridership',
+                      subtitle:
+                          '${shakthiPct.toStringAsFixed(1)}% of total ridership',
                       accent: AppTheme.shakthiPink,
                     ),
                     _DetailStatBox(
                       title: 'Non-Shakthi Paid',
                       numericValue: nonShakthi,
-                      subtitle: '${nonShakthiPct.toStringAsFixed(1)}% of total ridership',
+                      subtitle:
+                          '${nonShakthiPct.toStringAsFixed(1)}% of total ridership',
                       accent: AppTheme.nonShakthiBlue,
                     ),
                     _DetailStatBox(
@@ -425,7 +454,10 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                         children: [
                           const Text(
                             'Shakthi vs Non-Shakthi Ridership Distribution',
-                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           _LegendRow(
@@ -461,7 +493,10 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                       const Expanded(
                         child: Text(
                           'Daily Demand Curve (Peak Days Highlighted)',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                       Container(
@@ -496,7 +531,10 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                       BarChartData(
                         alignment: BarChartAlignment.spaceAround,
                         borderData: FlBorderData(show: false),
-                        gridData: const FlGridData(show: true, drawVerticalLine: false),
+                        gridData: const FlGridData(
+                          show: true,
+                          drawVerticalLine: false,
+                        ),
                         titlesData: FlTitlesData(
                           topTitles: const AxisTitles(
                             sideTitles: SideTitles(showTitles: false),
@@ -592,7 +630,10 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                     ),
                     title: Text(
                       '${row['date']} (${row['weekday']}) — ${row['reason']}',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
                     ),
                     subtitle: Text(
                       'Shakthi: ${AppFormatters.number(row['shakthi'] as num?)} | Non-Shakthi: ${AppFormatters.number(row['non_shakthi'] as num?)}',
@@ -637,10 +678,11 @@ class _DetailStatBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final valStyle = TextStyle(
       fontSize: 15.5,
       fontWeight: FontWeight.w800,
-      color: accent,
+      color: AppTheme.accentText(theme, accent),
     );
     return Container(
       width: 195,
@@ -655,7 +697,10 @@ class _DetailStatBox extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 4),
           if (numericValue != null)
@@ -670,7 +715,10 @@ class _DetailStatBox extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+            style: TextStyle(
+              fontSize: 11,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -702,9 +750,7 @@ class _LegendRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Expanded(
-          child: Text(label, style: const TextStyle(fontSize: 12.5)),
-        ),
+        Expanded(child: Text(label, style: const TextStyle(fontSize: 12.5))),
         Text(
           value,
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),

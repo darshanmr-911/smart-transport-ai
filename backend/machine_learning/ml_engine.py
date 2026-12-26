@@ -354,7 +354,7 @@ class DemandPredictionEngine:
                 n_estimators=75,
                 max_depth=18,
                 random_state=42,
-                n_jobs=-1,
+                n_jobs=1,
             )
             return Pipeline([("prep", preprocessor), ("rf", model)])
 

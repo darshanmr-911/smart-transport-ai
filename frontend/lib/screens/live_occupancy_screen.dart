@@ -77,15 +77,16 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
       provider.refreshDashboard();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Simulated live passenger telemetry across tracked buses.'),
+          content: Text(
+            'Simulated live passenger telemetry across tracked buses.',
+          ),
           duration: Duration(seconds: 2),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Simulation failed: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Simulation failed: $e')));
     } finally {
       if (mounted) {
         setState(() {
@@ -97,8 +98,7 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final summary =
-        (_occupancyData?['summary'] as Map<String, dynamic>?) ?? {};
+    final summary = (_occupancyData?['summary'] as Map<String, dynamic>?) ?? {};
     final buses = (_occupancyData?['buses'] as List<dynamic>?) ?? [];
 
     return Scaffold(
@@ -175,13 +175,19 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                           runSpacing: 6,
                           children: [
                             StatusBadge(
-                              label: 'Tracked: ${summary['total_tracked_buses']} buses (50 seats)',
+                              label:
+                                  'Tracked: ${summary['total_tracked_buses']} buses (50 seats)',
                               compact: true,
                             ),
                             StatusBadge(
-                              label: 'Overloaded: ${summary['overloaded_count']}',
+                              label:
+                                  'Overloaded: ${summary['overloaded_count']}',
                               compact: true,
-                              pulse: ((summary['overloaded_count'] as num?)?.toInt() ?? 0) > 0,
+                              pulse:
+                                  ((summary['overloaded_count'] as num?)
+                                          ?.toInt() ??
+                                      0) >
+                                  0,
                             ),
                             StatusBadge(
                               label: 'High: ${summary['high_count']}',
@@ -192,7 +198,8 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                               compact: true,
                             ),
                             StatusBadge(
-                              label: 'Avg Load: ${summary['average_occupancy_pct']}%',
+                              label:
+                                  'Avg Load: ${summary['average_occupancy_pct']}%',
                               compact: true,
                             ),
                           ],
@@ -207,23 +214,24 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                           message: 'Streaming live bus crowd telemetry...',
                         )
                       : _error != null && _occupancyData == null
-                          ? Center(child: Text('Error: $_error'))
-                          : buses.isEmpty
-                              ? const Center(
-                                  child: Text('No buses match the selected occupancy filter.'),
-                                )
-                              : ListView.builder(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 6,
-                                  ),
-                                  itemCount: buses.length,
-                                  itemBuilder: (context, idx) {
-                                    final bus =
-                                        buses[idx] as Map<String, dynamic>;
-                                    return _LiveBusOccupancyCard(bus: bus);
-                                  },
-                                ),
+                      ? Center(child: Text('Error: $_error'))
+                      : buses.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'No buses match the selected occupancy filter.',
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 6,
+                          ),
+                          itemCount: buses.length,
+                          itemBuilder: (context, idx) {
+                            final bus = buses[idx] as Map<String, dynamic>;
+                            return _LiveBusOccupancyCard(bus: bus);
+                          },
+                        ),
                 ),
               ],
             ),
@@ -241,6 +249,7 @@ class _LiveBusOccupancyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final cap = (bus['capacity'] as num?)?.toInt() ?? 50;
     final pax = (bus['current_passengers'] as num?)?.toInt() ?? 0;
     final status = (bus['status'] as String?) ?? 'Normal';
@@ -257,7 +266,11 @@ class _LiveBusOccupancyCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.directions_bus_filled_rounded, color: barColor, size: 22),
+                Icon(
+                  Icons.directions_bus_filled_rounded,
+                  color: barColor,
+                  size: 22,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   '${bus['bus_number']}',
@@ -269,9 +282,9 @@ class _LiveBusOccupancyCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   '(${bus['depot']} • #${bus['scch_no']})',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
-                    color: Color(0xFF64748B),
+                    color: theme.colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -282,10 +295,10 @@ class _LiveBusOccupancyCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               '${bus['route']}  •  ${bus['service_type']}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
+                color: theme.colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 10),

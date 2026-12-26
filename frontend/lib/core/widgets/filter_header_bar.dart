@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../../providers/transport_provider.dart';
 
 class FilterHeaderBar extends StatelessWidget {
@@ -43,20 +44,30 @@ class FilterHeaderBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.brightness == Brightness.dark
+            ? const Color(0xFF1A2027)
+            : Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: theme.dividerColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.apartment_rounded, size: 18, color: theme.colorScheme.primary),
+              Icon(
+                Icons.apartment_rounded,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
               const SizedBox(width: 6),
-              const Text(
+              Text(
                 'Depot Scope',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
               const Spacer(),
               if (showPeriod)
@@ -77,12 +88,34 @@ class FilterHeaderBar extends StatelessWidget {
             children: depots.map((depotLabel) {
               final isSelected = provider.selectedDepotLabel == depotLabel;
               return ChoiceChip(
-                label: Text(depotLabel),
+                label: Text(
+                  depotLabel,
+                  style: TextStyle(
+                    color: isSelected
+                        ? theme.colorScheme.onPrimary
+                        : theme.brightness == Brightness.dark
+                        ? const Color(0xFFF1F5F9)
+                        : const Color(0xFF1E293B),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 selected: isSelected,
                 showCheckmark: false,
                 selectedColor: theme.colorScheme.primary,
+                backgroundColor: theme.brightness == Brightness.dark
+                    ? const Color(0xFF29313A)
+                    : const Color(0xFFF1F5F9),
+                side: BorderSide(
+                  color: theme.brightness == Brightness.dark
+                      ? const Color(0xFF45515E)
+                      : const Color(0xFFD5DDE5),
+                ),
                 labelStyle: TextStyle(
-                  color: isSelected ? Colors.white : const Color(0xFF1E293B),
+                  color: isSelected
+                      ? theme.colorScheme.onPrimary
+                      : theme.brightness == Brightness.dark
+                      ? const Color(0xFFE2E8F0)
+                      : const Color(0xFF1E293B),
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),
@@ -103,9 +136,13 @@ class FilterHeaderBar extends StatelessWidget {
                   color: theme.colorScheme.secondary,
                 ),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   'Weather Demand Adjustment',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
               ],
             ),
@@ -119,14 +156,38 @@ class FilterHeaderBar extends StatelessWidget {
                   avatar: Icon(
                     weatherIcon(w),
                     size: 15,
-                    color: isSelected ? Colors.white : theme.colorScheme.secondary,
+                    color: isSelected
+                        ? theme.colorScheme.onPrimary
+                        : theme.colorScheme.onSurfaceVariant,
                   ),
-                  label: Text(w),
+                  label: Text(
+                    w,
+                    style: TextStyle(
+                      color: isSelected
+                          ? theme.colorScheme.onPrimary
+                          : theme.brightness == Brightness.dark
+                          ? const Color(0xFFF1F5F9)
+                          : const Color(0xFF1E293B),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   selected: isSelected,
                   showCheckmark: false,
-                  selectedColor: theme.colorScheme.secondary,
+                  selectedColor: theme.colorScheme.primary,
+                  backgroundColor: theme.brightness == Brightness.dark
+                      ? const Color(0xFF29313A)
+                      : const Color(0xFFF1F5F9),
+                  side: BorderSide(
+                    color: theme.brightness == Brightness.dark
+                        ? const Color(0xFF45515E)
+                        : const Color(0xFFD5DDE5),
+                  ),
                   labelStyle: TextStyle(
-                    color: isSelected ? Colors.white : const Color(0xFF1E293B),
+                    color: isSelected
+                        ? theme.colorScheme.onPrimary
+                        : theme.brightness == Brightness.dark
+                        ? const Color(0xFFE2E8F0)
+                        : const Color(0xFF1E293B),
                     fontWeight: FontWeight.w600,
                     fontSize: 12.5,
                   ),
@@ -186,7 +247,11 @@ class _PeriodDropdowns extends StatelessWidget {
               value: m,
               child: Text(
                 _monthNames[m],
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
             );
           }),
@@ -204,7 +269,11 @@ class _PeriodDropdowns extends StatelessWidget {
               value: y,
               child: Text(
                 '$y',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
             );
           }).toList(),

@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/animations/smooth_page_route.dart';
+import '../core/theme/app_theme.dart';
 import '../core/utils/formatters.dart';
 import '../core/widgets/animated_counter_text.dart';
+import '../core/widgets/app_logo.dart';
 import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
@@ -28,9 +32,133 @@ class DashboardModuleItem {
 }
 
 class HomeDashboardScreen extends StatefulWidget {
-  const HomeDashboardScreen({super.key, this.moduleBuilder});
+  const HomeDashboardScreen({
+    super.key,
+    this.moduleBuilder,
+    this.isDarkMode = false,
+    this.onToggleTheme,
+    this.onOpenLogin,
+  });
 
   final Widget Function(BuildContext context, String routeName)? moduleBuilder;
+  final bool isDarkMode;
+  final VoidCallback? onToggleTheme;
+  final VoidCallback? onOpenLogin;
+
+  static final List<DashboardModuleItem> dynamicCommandModules = [
+    const DashboardModuleItem(
+      title: 'Live Demand Map',
+      subtitle: 'OSM depots, surplus & transfer vectors',
+      icon: Icons.map_rounded,
+      accentColor: Color(0xFF00695C),
+      routeName: '/live-map',
+    ),
+    const DashboardModuleItem(
+      title: 'Passenger Demand Prediction',
+      subtitle: 'XGBoost vs RF vs Ridge & interval ML',
+      icon: Icons.psychology_alt_rounded,
+      accentColor: Color(0xFF1565C0),
+      routeName: '/demand-prediction',
+    ),
+    const DashboardModuleItem(
+      title: 'High-Demand Routes',
+      subtitle: 'Critical shortage & peak load corridors',
+      icon: Icons.trending_up_rounded,
+      accentColor: Color(0xFFC62828),
+      routeName: '/high-demand-routes',
+    ),
+    const DashboardModuleItem(
+      title: 'Low-Demand Routes',
+      subtitle: 'Protected-floor surplus donor routes',
+      icon: Icons.volunteer_activism_rounded,
+      accentColor: Color(0xFF2E7D32),
+      routeName: '/low-demand-routes',
+    ),
+    const DashboardModuleItem(
+      title: 'Bus Allocation Engine',
+      subtitle: 'Google OR-Tools min-cost MILP solver',
+      icon: Icons.hub_rounded,
+      accentColor: Color(0xFF6A1B9A),
+      routeName: '/bus-allocation',
+    ),
+    const DashboardModuleItem(
+      title: 'Transfer Approvals',
+      subtitle: '10-stage manager sign-off & dispatch',
+      icon: Icons.fact_check_rounded,
+      accentColor: Color(0xFFE65100),
+      routeName: '/transfer-approvals',
+    ),
+    const DashboardModuleItem(
+      title: 'Bus Reallocation',
+      subtitle: 'Post-peak return & cooldown guards',
+      icon: Icons.autorenew_rounded,
+      accentColor: Color(0xFF0277BD),
+      routeName: '/bus-reallocation',
+    ),
+    const DashboardModuleItem(
+      title: 'Simulation Dashboard',
+      subtitle: 'Dasara, RCB Stadium & crowd timeline',
+      icon: Icons.science_rounded,
+      accentColor: Color(0xFFAD1457),
+      routeName: '/simulation',
+    ),
+    const DashboardModuleItem(
+      title: 'Crowd Monitoring',
+      subtitle: 'Manual, schedule & live surge sliders',
+      icon: Icons.sensors_rounded,
+      accentColor: Color(0xFFD84315),
+      routeName: '/crowd-monitoring',
+    ),
+    const DashboardModuleItem(
+      title: 'Notification Center',
+      subtitle: '13-field manager alerts & inline actions',
+      icon: Icons.mark_email_unread_rounded,
+      accentColor: Color(0xFFB71C1C),
+      routeName: '/notifications',
+    ),
+    const DashboardModuleItem(
+      title: 'Depot Management',
+      subtitle: '10 KSRTC/BMTC hubs & reserve floors',
+      icon: Icons.apartment_rounded,
+      accentColor: Color(0xFF37474F),
+      routeName: '/depot-management',
+    ),
+    const DashboardModuleItem(
+      title: 'Route Management',
+      subtitle: '159 routes & minimum service protection',
+      icon: Icons.signpost_rounded,
+      accentColor: Color(0xFF00838F),
+      routeName: '/route-management',
+    ),
+    const DashboardModuleItem(
+      title: 'Event Management',
+      subtitle: 'Festivals, stadium crowds & completion',
+      icon: Icons.stadium_rounded,
+      accentColor: Color(0xFF880E4F),
+      routeName: '/event-management',
+    ),
+    const DashboardModuleItem(
+      title: 'Allocation History',
+      subtitle: 'Movement ledger & security audit logs',
+      icon: Icons.history_edu_rounded,
+      accentColor: Color(0xFF4527A0),
+      routeName: '/allocation-history',
+    ),
+    const DashboardModuleItem(
+      title: 'Dataset Import',
+      subtitle: 'Excel/CSV cleaner & provenance audit',
+      icon: Icons.upload_file_rounded,
+      accentColor: Color(0xFF1B5E20),
+      routeName: '/dataset-import',
+    ),
+    const DashboardModuleItem(
+      title: 'Settings',
+      subtitle: 'RBAC users, AI thresholds & theme',
+      icon: Icons.tune_rounded,
+      accentColor: Color(0xFF455A64),
+      routeName: '/settings',
+    ),
+  ];
 
   static final List<DashboardModuleItem> modules = [
     DashboardModuleItem(
@@ -72,7 +200,8 @@ class HomeDashboardScreen extends StatefulWidget {
       icon: Icons.auto_awesome_rounded,
       accentColor: const Color(0xFF6A1B9A),
       routeName: '/recommendations',
-      badgeExtractor: (kpis) => '+${kpis['additional_buses_needed'] ?? 0} buses',
+      badgeExtractor: (kpis) =>
+          '+${kpis['additional_buses_needed'] ?? 0} buses',
     ),
     DashboardModuleItem(
       title: 'Live Occupancy',
@@ -108,10 +237,24 @@ class HomeDashboardScreen extends StatefulWidget {
 class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _staggerController;
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _welcomeSectionKey = GlobalKey();
+  final GlobalKey _filterSectionKey = GlobalKey();
+  final GlobalKey _weatherSectionKey = GlobalKey();
+  final GlobalKey _forecastSectionKey = GlobalKey();
+  final GlobalKey _modulesSectionKey = GlobalKey();
+  final List<double> _snapOffsets = [0];
+
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
+    _poll = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        context.read<TransportProvider>().refreshUnreadNotifications();
+      }
+    });
     _staggerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -120,7 +263,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
 
   @override
   void dispose() {
+    _poll?.cancel();
     _staggerController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -158,24 +303,205 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   void _navigateToModule(BuildContext context, DashboardModuleItem item) {
     if (widget.moduleBuilder == null) return;
     final destination = widget.moduleBuilder!(context, item.routeName);
-    Navigator.of(context).push(
-      SmoothSlideFadeRoute<void>(page: destination),
+    Navigator.of(context).push(SmoothSlideFadeRoute<void>(page: destination));
+  }
+
+  void _refreshSnapOffsets() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final maxExtent = _scrollController.hasClients
+          ? _scrollController.position.maxScrollExtent
+          : 0.0;
+      final scrollOffset = _scrollController.hasClients
+          ? _scrollController.offset
+          : 0.0;
+      final welcomeObject = _welcomeSectionKey.currentContext
+          ?.findRenderObject();
+      final contentOriginY = welcomeObject is RenderBox
+          ? welcomeObject.localToGlobal(Offset.zero).dy
+          : 0.0;
+      final offsets = <double>[0];
+      for (final key in [
+        _filterSectionKey,
+        _weatherSectionKey,
+        _forecastSectionKey,
+        _modulesSectionKey,
+      ]) {
+        final renderObject = key.currentContext?.findRenderObject();
+        if (renderObject is RenderBox && renderObject.hasSize) {
+          offsets.add(
+            (renderObject.localToGlobal(Offset.zero).dy -
+                    contentOriginY +
+                    scrollOffset)
+                .clamp(0.0, maxExtent)
+                .toDouble(),
+          );
+        }
+      }
+      offsets.sort();
+      final uniqueOffsets = offsets.toSet().toList()..sort();
+      _snapOffsets
+        ..clear()
+        ..addAll(uniqueOffsets);
+    });
+  }
+
+  void _navigateToRouteName(BuildContext context, String routeName) {
+    if (widget.moduleBuilder == null) return;
+    final destination = widget.moduleBuilder!(context, routeName);
+    Navigator.of(context).push(SmoothSlideFadeRoute<void>(page: destination));
+  }
+
+  List<DashboardModuleItem> _visible(
+    TransportProvider provider,
+    List<DashboardModuleItem> items,
+  ) {
+    if (!provider.isAuthenticated || provider.isManagerOrAdmin) return items;
+    const allowed = {
+      '/live-map',
+      '/crowd-monitoring',
+      '/notifications',
+      '/simulation',
+      '/settings',
+      '/calendar',
+      '/routes',
+      '/events',
+    };
+    return items.where((item) => allowed.contains(item.routeName)).toList();
+  }
+
+  Widget _buildNavigationDrawer(
+    BuildContext context,
+    TransportProvider provider,
+  ) {
+    final allItems = [
+      ..._visible(provider, HomeDashboardScreen.dynamicCommandModules),
+      ..._visible(provider, HomeDashboardScreen.modules),
+    ];
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF8E1414), Color(0xFFC62828)],
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      AppLogo(size: 38, borderWidth: 1),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Smart Transport AI',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    provider.isAuthenticated
+                        ? '${provider.fullName} · ${provider.userRoleDisplay}'
+                        : 'Guest View (Tap Sign In for RBAC)',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                children: [
+                  ...allItems.map(
+                    (item) => ListTile(
+                      dense: true,
+                      leading: Icon(
+                        item.icon,
+                        color: AppTheme.accentText(
+                          Theme.of(context),
+                          item.accentColor,
+                        ),
+                        size: 20,
+                      ),
+                      title: Text(
+                        item.title,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        item.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        _navigateToModule(context, item);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(
+                provider.isAuthenticated
+                    ? Icons.logout_rounded
+                    : Icons.login_rounded,
+              ),
+              title: Text(
+                provider.isAuthenticated ? 'Sign Out / Switch Role' : 'Sign In',
+              ),
+              onTap: () async {
+                Navigator.of(context).pop();
+                if (provider.isAuthenticated) {
+                  await provider.logout();
+                } else {
+                  widget.onOpenLogin?.call();
+                }
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<TransportProvider>();
+    final theme = Theme.of(context);
     final dashboard = provider.dashboardData;
     final kpis = (dashboard?['kpis'] as Map<String, dynamic>?) ?? {};
     final weatherInfo = (dashboard?['weather'] as Map<String, dynamic>?) ?? {};
-    final modules = HomeDashboardScreen.modules;
+    final modules = _visible(provider, HomeDashboardScreen.modules);
+    final dynamicModules = _visible(
+      provider,
+      HomeDashboardScreen.dynamicCommandModules,
+    );
+    _refreshSnapOffsets();
 
     return Scaffold(
+      drawer: _buildNavigationDrawer(context, provider),
       appBar: AppBar(
         title: const Row(
           children: [
-            Icon(Icons.directions_bus_rounded, size: 24),
+            AppLogo(size: 34, borderWidth: 1),
             SizedBox(width: 10),
             Flexible(
               child: Text(
@@ -187,6 +513,71 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         ),
         actions: [
           IconButton(
+            tooltip: 'Manager Notification Center',
+            onPressed: () => _navigateToRouteName(context, '/notifications'),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_outlined),
+                if (provider.unreadNotificationsCount > 0)
+                  Positioned(
+                    right: -4,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFC107),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${provider.unreadNotificationsCount}',
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: provider.isAuthenticated
+                ? '${provider.userRoleDisplay} — Settings'
+                : 'Sign In',
+            icon: Icon(
+              provider.isAuthenticated
+                  ? Icons.manage_accounts_rounded
+                  : Icons.login_rounded,
+            ),
+            onPressed: () => provider.isAuthenticated
+                ? _navigateToRouteName(context, '/settings')
+                : widget.onOpenLogin?.call(),
+          ),
+          IconButton(
+            tooltip: widget.isDarkMode
+                ? 'Switch to light mode'
+                : 'Switch to dark mode',
+            icon: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              transitionBuilder: (child, animation) => RotationTransition(
+                turns: Tween<double>(begin: 0.78, end: 1).animate(animation),
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+              child: Icon(
+                widget.isDarkMode
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+                key: ValueKey(widget.isDarkMode),
+              ),
+            ),
+            onPressed: widget.onToggleTheme,
+          ),
+          IconButton(
             tooltip: 'Configure API Endpoint',
             icon: const Icon(Icons.settings_ethernet_rounded),
             onPressed: () => _openApiConfigDialog(context, provider),
@@ -194,8 +585,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           IconButton(
             tooltip: 'Refresh Predictions',
             icon: const Icon(Icons.refresh_rounded),
-            onPressed:
-                provider.isLoadingDashboard ? null : provider.refreshDashboard,
+            onPressed: provider.isLoadingDashboard
+                ? null
+                : provider.refreshDashboard,
           ),
         ],
       ),
@@ -206,49 +598,75 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             child: RefreshIndicator(
               onRefresh: provider.refreshDashboard,
               child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
+                controller: _scrollController,
+                physics: _DashboardSectionSnapPhysics(
+                  snapOffsets: _snapOffsets,
+                  parent: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                ),
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const FilterHeaderBar(showWeather: true, showPeriod: true),
-                    const SizedBox(height: 12),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      child: _WeatherAdvisoryBanner(
-                        key: ValueKey(provider.selectedWeather),
-                        condition: provider.selectedWeather,
-                        advisory: weatherInfo['advisory'] as String?,
-                        delayMins:
-                            (weatherInfo['expected_delay_mins'] as num?)
-                                    ?.toInt() ??
-                                0,
+                    KeyedSubtree(
+                      key: _welcomeSectionKey,
+                      child: _DashboardWelcomeCard(
+                        depot: provider.selectedDepotLabel,
+                        isLoading: provider.isLoadingDashboard,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    KeyedSubtree(
+                      key: _filterSectionKey,
+                      child: const FilterHeaderBar(
+                        showWeather: true,
+                        showPeriod: true,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (provider.dashboardError != null && dashboard == null)
-                      _BackendConnectionBanner(
-                        error: provider.dashboardError!,
-                        baseUrl: provider.api.baseUrl,
-                        onRetry: provider.refreshDashboard,
-                      )
-                    else
-                      _ExecutiveKpiStrip(
-                        kpis: kpis,
-                        monthLabel:
-                            (dashboard?['month_label'] as String?) ??
-                                'Oct-2026',
-                        isLoading: provider.isLoadingDashboard,
+                    KeyedSubtree(
+                      key: _weatherSectionKey,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: _WeatherAdvisoryBanner(
+                          key: ValueKey(provider.selectedWeather),
+                          condition: provider.selectedWeather,
+                          advisory: weatherInfo['advisory'] as String?,
+                          delayMins:
+                              (weatherInfo['expected_delay_mins'] as num?)
+                                  ?.toInt() ??
+                              0,
+                        ),
                       ),
-                    const SizedBox(height: 18),
+                    ),
+                    const SizedBox(height: 12),
+                    KeyedSubtree(
+                      key: _forecastSectionKey,
+                      child:
+                          provider.dashboardError != null && dashboard == null
+                          ? _BackendConnectionBanner(
+                              error: provider.dashboardError!,
+                              baseUrl: provider.api.baseUrl,
+                              onRetry: provider.refreshDashboard,
+                            )
+                          : _ExecutiveKpiStrip(
+                              kpis: kpis,
+                              monthLabel:
+                                  (dashboard?['month_label'] as String?) ??
+                                  'Oct-2026',
+                              isLoading: provider.isLoadingDashboard,
+                            ),
+                    ),
                     Row(
+                      key: _modulesSectionKey,
                       children: [
-                        const Text(
+                        Text(
                           'AI Transit Intelligence Modules',
                           style: TextStyle(
                             fontSize: 16.5,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
+                            color: theme.colorScheme.onSurface,
                           ),
                         ),
                         const Spacer(),
@@ -269,11 +687,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           itemCount: modules.length,
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 12,
-                            crossAxisSpacing: 12,
-                            childAspectRatio: aspectRatio,
-                          ),
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 12,
+                                crossAxisSpacing: 12,
+                                childAspectRatio: aspectRatio,
+                              ),
                           itemBuilder: (context, index) {
                             final item = modules[index];
                             final chipText = kpis.isNotEmpty
@@ -313,6 +731,51 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         );
                       },
                     ),
+                    const SizedBox(height: 22),
+                    Row(
+                      children: [
+                        Text(
+                          'Dynamic Fleet Allocation, Reallocation & Simulation Suite',
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (provider.isAuthenticated)
+                          StatusBadge(
+                            label: provider.userRoleDisplay,
+                            compact: true,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isWide = constraints.maxWidth > 760;
+                        final aspectRatio = isWide ? 2.45 : 1.25;
+                        return GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: dynamicModules.length,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 12,
+                                crossAxisSpacing: 12,
+                                childAspectRatio: aspectRatio,
+                              ),
+                          itemBuilder: (context, index) {
+                            final item = dynamicModules[index];
+                            return _ModuleGridCard(
+                              item: item,
+                              onTap: () => _navigateToModule(context, item),
+                            );
+                          },
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -321,6 +784,131 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         ),
       ),
     );
+  }
+}
+
+class _DashboardWelcomeCard extends StatelessWidget {
+  const _DashboardWelcomeCard({required this.depot, required this.isLoading});
+
+  final String depot;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 19, 18, 19),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFD32F2F)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFC62828).withValues(alpha: 0.18),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'GOOD ${_greeting()},',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                const Text(
+                  'Your transit network, at a glance',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.25,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Row(
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 400),
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: isLoading
+                            ? const Color(0xFFFFD166)
+                            : const Color(0xFF8BE3A5),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.white.withValues(alpha: 0.28),
+                            blurRadius: 7,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        isLoading
+                            ? 'Refreshing live intelligence'
+                            : '$depot · Network overview',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.88, end: 1),
+            duration: const Duration(milliseconds: 700),
+            curve: Curves.elasticOut,
+            builder: (context, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+              ),
+              child: const Icon(
+                Icons.directions_bus_filled_rounded,
+                color: Colors.white,
+                size: 33,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'MORNING';
+    if (hour < 17) return 'AFTERNOON';
+    return 'EVENING';
   }
 }
 
@@ -339,12 +927,28 @@ class _WeatherAdvisoryBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAdverse = condition != 'Normal';
-    final bgColor =
-        isAdverse ? const Color(0xFFFFF8E1) : const Color(0xFFE8F5E9);
-    final borderColor =
-        isAdverse ? const Color(0xFFFFCC80) : const Color(0xFFA5D6A7);
-    final iconColor =
-        isAdverse ? const Color(0xFFE65100) : const Color(0xFF2E7D32);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark
+        ? isAdverse
+              ? const Color(0xFF302719)
+              : const Color(0xFF1B3024)
+        : isAdverse
+        ? const Color(0xFFFFF8E1)
+        : const Color(0xFFE8F5E9);
+    final borderColor = isDark
+        ? isAdverse
+              ? const Color(0xFF795A2C)
+              : const Color(0xFF3F7652)
+        : isAdverse
+        ? const Color(0xFFFFCC80)
+        : const Color(0xFFA5D6A7);
+    final iconColor = isDark
+        ? isAdverse
+              ? const Color(0xFFFFC46B)
+              : const Color(0xFF8FE0A7)
+        : isAdverse
+        ? const Color(0xFFE65100)
+        : const Color(0xFF2E7D32);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -367,9 +971,12 @@ class _WeatherAdvisoryBanner extends StatelessWidget {
                   (isAdverse
                       ? '$condition active: AI demand surge & delay buffer applied.'
                       : 'Normal weather conditions — schedules operating on regular headway.'),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
+                color: isDark
+                    ? const Color(0xFFE8F2EA)
+                    : const Color(0xFF26352A),
               ),
             ),
           ),
@@ -399,7 +1006,7 @@ class _BackendConnectionBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFEBEE),
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFEF9A9A)),
       ),
@@ -440,6 +1047,7 @@ class _ExecutiveKpiStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (isLoading && kpis.isEmpty) {
       return const Card(
         child: BusLoadingWidget(
@@ -455,8 +1063,7 @@ class _ExecutiveKpiStrip extends StatelessWidget {
     final peakDayNum = (kpis['peak_day_demand'] as num?)?.toInt() ?? 0;
     final opBuses = (kpis['operating_buses'] as num?)?.toInt() ?? 0;
     final availBuses = (kpis['available_buses'] as num?)?.toInt() ?? 0;
-    final extraBuses =
-        (kpis['additional_buses_needed'] as num?)?.toInt() ?? 0;
+    final extraBuses = (kpis['additional_buses_needed'] as num?)?.toInt() ?? 0;
 
     return Card(
       child: Padding(
@@ -468,10 +1075,10 @@ class _ExecutiveKpiStrip extends StatelessWidget {
               children: [
                 Text(
                   'AI Forecast Snapshot ($monthLabel)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13.5,
-                    color: Color(0xFF334155),
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const Spacer(),
@@ -532,6 +1139,7 @@ class _MiniKpiTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SizedBox(
       width: 195,
       child: Column(
@@ -539,7 +1147,10 @@ class _MiniKpiTile extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 2),
           AnimatedCounterText(
@@ -548,12 +1159,15 @@ class _MiniKpiTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
-              color: color,
+              color: AppTheme.accentText(theme, color),
             ),
           ),
           Text(
             sub,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+            style: TextStyle(
+              fontSize: 11,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -582,19 +1196,21 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    final theme = Theme.of(context);
     return AnimatedScale(
       scale: _isPressed ? 0.96 : 1.0,
       duration: const Duration(milliseconds: 120),
       curve: Curves.easeOutCubic,
       child: Card(
         clipBehavior: Clip.antiAlias,
+        elevation: _isPressed ? 0 : 1,
         child: InkWell(
           onTapDown: (_) => setState(() => _isPressed = true),
           onTapCancel: () => setState(() => _isPressed = false),
           onTapUp: (_) => setState(() => _isPressed = false),
           onTap: widget.onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -602,12 +1218,26 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(9),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: item.accentColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
+                        gradient: LinearGradient(
+                          colors: [
+                            item.accentColor.withValues(alpha: 0.16),
+                            item.accentColor.withValues(alpha: 0.07),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(13),
                       ),
-                      child: Icon(item.icon, color: item.accentColor, size: 22),
+                      child: Icon(
+                        item.icon,
+                        color: AppTheme.accentText(
+                          Theme.of(context),
+                          item.accentColor,
+                        ),
+                        size: 21,
+                      ),
                     ),
                     const Spacer(),
                     if (widget.chipText != null)
@@ -617,7 +1247,7 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: theme.colorScheme.surfaceContainerHigh,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
@@ -625,7 +1255,10 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: item.accentColor,
+                            color: AppTheme.accentText(
+                              Theme.of(context),
+                              item.accentColor,
+                            ),
                           ),
                         ),
                       ),
@@ -634,24 +1267,38 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 16,
+                          color: AppTheme.accentText(
+                            Theme.of(context),
+                            item.accentColor,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 3),
                     Text(
                       item.subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: Color(0xFF64748B),
+                        color: theme.colorScheme.onSurfaceVariant,
                         height: 1.25,
                       ),
                     ),
@@ -662,6 +1309,72 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DashboardSectionSnapPhysics extends PageScrollPhysics {
+  const _DashboardSectionSnapPhysics({required this.snapOffsets, super.parent});
+
+  final List<double> snapOffsets;
+
+  double _targetPixels(ScrollMetrics position, double velocity) {
+    final offsets =
+        snapOffsets
+            .map(
+              (offset) =>
+                  offset.clamp(0.0, position.maxScrollExtent).toDouble(),
+            )
+            .toList()
+          ..sort();
+    if (velocity > 450) {
+      return offsets.firstWhere(
+        (offset) => offset > position.pixels + 1,
+        orElse: () => offsets.last,
+      );
+    }
+    if (velocity < -450) {
+      return offsets.reversed.firstWhere(
+        (offset) => offset < position.pixels - 1,
+        orElse: () => offsets.first,
+      );
+    }
+
+    return offsets.reduce(
+      (closest, offset) =>
+          (offset - position.pixels).abs() < (closest - position.pixels).abs()
+          ? offset
+          : closest,
+    );
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if (snapOffsets.isEmpty ||
+        (velocity <= 0 && position.pixels <= position.minScrollExtent) ||
+        (velocity >= 0 && position.pixels >= position.maxScrollExtent)) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+
+    final target = _targetPixels(position, velocity);
+    if (target == position.pixels) return null;
+    return ScrollSpringSimulation(
+      spring,
+      position.pixels,
+      target,
+      velocity,
+      tolerance: toleranceFor(position),
+    );
+  }
+
+  @override
+  _DashboardSectionSnapPhysics applyTo(ScrollPhysics? ancestor) {
+    return _DashboardSectionSnapPhysics(
+      snapOffsets: snapOffsets,
+      parent: buildParent(ancestor),
     );
   }
 }

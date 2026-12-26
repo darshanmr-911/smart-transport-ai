@@ -59,6 +59,7 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final transfers =
         (_recPayload?['inter_depot_transfers'] as List<dynamic>?) ?? [];
     final routeRecs =
@@ -95,7 +96,8 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                     const SizedBox(height: 14),
                     if (_isLoading && _recPayload == null)
                       const BusLoadingWidget(
-                        message: 'Computing AI bus allocations & depot transfers...',
+                        message:
+                            'Computing AI bus allocations & depot transfers...',
                       )
                     else if (_error != null && _recPayload == null)
                       Card(
@@ -118,23 +120,34 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF3E5F5),
+                            color: theme.brightness == Brightness.dark
+                                ? const Color(0xFF2B1D32)
+                                : const Color(0xFFF3E5F5),
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFCE93D8)),
+                            border: Border.all(
+                              color: theme.brightness == Brightness.dark
+                                  ? const Color(0xFF704D7C)
+                                  : const Color(0xFFCE93D8),
+                            ),
                           ),
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.auto_awesome_rounded,
-                                color: Color(0xFF6A1B9A),
+                                color: theme.brightness == Brightness.dark
+                                    ? const Color(0xFFD3A0E3)
+                                    : const Color(0xFF6A1B9A),
                               ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   'Weather Factor (${weather['condition']}): ${weather['advisory']}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
+                                    color: theme.brightness == Brightness.dark
+                                        ? const Color(0xFFF1E6F4)
+                                        : const Color(0xFF38283D),
                                   ),
                                 ),
                               ),
@@ -144,13 +157,18 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                       const SizedBox(height: 16),
                       const Text(
                         'Inter-Depot Bus Transfer Recommendations',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       ...transfers.map((tr) {
                         final t = tr as Map<String, dynamic>;
                         return Card(
-                          color: const Color(0xFFEFF6FF),
+                          color: theme.brightness == Brightness.dark
+                              ? const Color(0xFF1B2633)
+                              : const Color(0xFFEFF6FF),
                           margin: const EdgeInsets.only(bottom: 12),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -159,19 +177,25 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.swap_horiz_rounded,
-                                      color: Color(0xFF0D47A1),
+                                      color: theme.brightness == Brightness.dark
+                                          ? const Color(0xFF90CAF9)
+                                          : const Color(0xFF0D47A1),
                                       size: 26,
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
                                         'Transfer ${t['buses_to_transfer']} Spare Buses: ${t['from_depot']} → ${t['to_depot']}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 15.5,
                                           fontWeight: FontWeight.w800,
-                                          color: Color(0xFF0D47A1),
+                                          color:
+                                              theme.brightness ==
+                                                  Brightness.dark
+                                              ? const Color(0xFF90CAF9)
+                                              : const Color(0xFF0D47A1),
                                         ),
                                       ),
                                     ),
@@ -184,10 +208,10 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                                 const SizedBox(height: 6),
                                 Text(
                                   'Corridor: ${t['corridor']}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: Color(0xFF334155),
+                                    color: theme.colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
@@ -243,7 +267,9 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                                       ),
                                     ),
                                     StatusBadge(
-                                      label: (r['priority'] as String?) ?? 'Priority 2 - High',
+                                      label:
+                                          (r['priority'] as String?) ??
+                                          'Priority 2 - High',
                                       compact: true,
                                     ),
                                   ],

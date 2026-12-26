@@ -17,7 +17,7 @@ class AppTheme {
   static const Color borderColor = Color(0xFFE7E1DF);
 
   static const LinearGradient brandGradient = LinearGradient(
-    colors: [ksrtcRedDark, ksrtcRed, Color(0xFFE53935)],
+    colors: [ksrtcRedDark, ksrtcRed, Color(0xFFD32F2F)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -28,10 +28,13 @@ class AppTheme {
       primary: ksrtcRed,
       secondary: ksrtcSilver,
       tertiary: ksrtcYellow,
+      onTertiary: Colors.black,
       brightness: Brightness.light,
     );
 
-    final shape12 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+    final shape12 = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
 
     return ThemeData(
       useMaterial3: true,
@@ -66,7 +69,10 @@ class AppTheme {
         backgroundColor: Colors.white,
         side: const BorderSide(color: borderColor),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+        labelStyle: const TextStyle(
+          fontWeight: FontWeight.w600,
+          fontSize: 12.5,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -113,6 +119,131 @@ class AppTheme {
       dividerTheme: const DividerThemeData(color: borderColor, thickness: 1),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: ksrtcRed),
     );
+  }
+
+  static ThemeData darkTheme() {
+    const background = Color(0xFF101419);
+    const surface = Color(0xFF1A2027);
+    const border = Color(0xFF303943);
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: ksrtcRed,
+      primary: const Color(0xFFFF6B62),
+      onPrimary: const Color(0xFF260604),
+      secondary: const Color(0xFFB0BEC5),
+      tertiary: ksrtcYellow,
+      onTertiary: Colors.black,
+      brightness: Brightness.dark,
+      surface: surface,
+    );
+
+    final shape12 = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: colorScheme,
+      textTheme: const TextTheme(
+        bodyLarge: TextStyle(color: Color(0xFFF1F5F9)),
+        bodyMedium: TextStyle(color: Color(0xFFF1F5F9)),
+        bodySmall: TextStyle(color: Color(0xFFCBD5E1)),
+        titleLarge: TextStyle(color: Color(0xFFF8FAFC)),
+        titleMedium: TextStyle(color: Color(0xFFF1F5F9)),
+        titleSmall: TextStyle(color: Color(0xFFF1F5F9)),
+        labelLarge: TextStyle(color: Color(0xFFF1F5F9)),
+        labelMedium: TextStyle(color: Color(0xFFE2E8F0)),
+        labelSmall: TextStyle(color: Color(0xFFCBD5E1)),
+      ),
+      scaffoldBackgroundColor: background,
+      appBarTheme: const AppBarTheme(
+        centerTitle: false,
+        elevation: 0,
+        scrolledUnderElevation: 2,
+        backgroundColor: Color(0xFF8E1414),
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+          letterSpacing: 0.2,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.black.withValues(alpha: 0.2),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: border),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: surface,
+        side: const BorderSide(color: border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        labelStyle: const TextStyle(
+          color: Color(0xFFE2E8F0),
+          fontWeight: FontWeight.w600,
+          fontSize: 12.5,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: shape12,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          shape: shape12,
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF222A32),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFFF6B62), width: 1.6),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          selectedBackgroundColor: ksrtcRed,
+          selectedForegroundColor: Colors.white,
+          shape: shape12,
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF303943),
+        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+        actionTextColor: const Color(0xFFFFB4AC),
+        shape: shape12,
+      ),
+      dividerTheme: const DividerThemeData(color: border, thickness: 1),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: Color(0xFFFF6B62),
+      ),
+    );
+  }
+
+  static Color accentText(ThemeData theme, Color accent) {
+    return theme.brightness == Brightness.dark
+        ? Color.lerp(accent, Colors.white, 0.60)!
+        : Color.lerp(accent, Colors.black, 0.34)!;
   }
 
   static Color badgeColor(String label) {

@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Brand logo built from the KSRTC bus photo, cropped to the bus front.
+/// Brand logo using the supplied KSRTC bus illustration.
 class AppLogo extends StatelessWidget {
   const AppLogo({super.key, this.size = 40, this.borderWidth = 2});
 
-  static const String assetPath = 'assets/images/ksrtc_bus.jpg';
+  static const String assetPath = 'assets/images/app_logo.png';
 
   final double size;
   final double borderWidth;
@@ -16,9 +16,9 @@ class AppLogo extends StatelessWidget {
       height: size,
       padding: EdgeInsets.all(borderWidth),
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(size * 0.24),
         gradient: const LinearGradient(
-          colors: [Color(0xFFFFD54F), Color(0xFFFFFFFF)],
+          colors: [Color(0xFFFFFFFF), Color(0xFFF1F3F5)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -30,12 +30,11 @@ class AppLogo extends StatelessWidget {
           ),
         ],
       ),
-      child: ClipOval(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.18),
         child: Image.asset(
           assetPath,
-          fit: BoxFit.cover,
-          // Focus on the bus front (left-centre of the photo).
-          alignment: const Alignment(-0.45, 0.0),
+          fit: BoxFit.contain,
           filterQuality: FilterQuality.medium,
           errorBuilder: (context, error, stack) => Container(
             color: const Color(0xFFC62828),

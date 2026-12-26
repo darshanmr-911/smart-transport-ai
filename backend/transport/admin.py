@@ -1,51 +1,59 @@
+"""Django Admin registrations for Smart Transport AI models."""
+
 from django.contrib import admin
 
-from .models import DepotFleet, LiveBusOccupancy, PassengerRecord
+from .models import (
+    AllocationHistory,
+    AllocationRecommendation,
+    AuditLog,
+    Bus,
+    BusSchedule,
+    BusTransfer,
+    CrowdObservation,
+    DatasetImportLog,
+    DemandPrediction,
+    Depot,
+    DepotDistance,
+    DepotFleet,
+    Driver,
+    Event,
+    FleetAvailability,
+    LiveBusOccupancy,
+    ModelTrainingHistory,
+    Notification,
+    NotificationDeliveryAttempt,
+    PassengerDemand,
+    PassengerRecord,
+    Route,
+    SystemOptimizationSetting,
+    TransferApproval,
+    TransportOperator,
+    UserProfile,
+)
 
-
-@admin.register(PassengerRecord)
-class PassengerRecordAdmin(admin.ModelAdmin):
-    list_display = (
-        "depot",
-        "month",
-        "scch_no",
-        "route",
-        "service_type",
-        "shakthi",
-        "non_shakthi",
-        "total",
-        "data_type",
-    )
-    list_filter = ("depot", "year", "service_type", "data_type")
-    search_fields = ("route", "scch_no", "origin", "destination", "festivals_events")
-
-
-@admin.register(DepotFleet)
-class DepotFleetAdmin(admin.ModelAdmin):
-    list_display = (
-        "depot",
-        "total_buses",
-        "operating_buses",
-        "available_buses",
-        "maintenance_buses",
-        "breakdown_buses",
-        "reserved_buses",
-        "updated_at",
-    )
-
-
-@admin.register(LiveBusOccupancy)
-class LiveBusOccupancyAdmin(admin.ModelAdmin):
-    list_display = (
-        "bus_number",
-        "depot",
-        "scch_no",
-        "route",
-        "service_type",
-        "current_passengers",
-        "capacity",
-        "status",
-        "last_updated",
-    )
-    list_filter = ("depot", "status", "service_type")
-    search_fields = ("bus_number", "route", "scch_no")
+admin.site.register(TransportOperator)
+admin.site.register(Depot)
+admin.site.register(DepotDistance)
+admin.site.register(UserProfile)
+admin.site.register(Route)
+admin.site.register(Bus)
+admin.site.register(Driver)
+admin.site.register(BusSchedule)
+admin.site.register(DatasetImportLog)
+admin.site.register(PassengerDemand)
+admin.site.register(ModelTrainingHistory)
+admin.site.register(Event)
+admin.site.register(DemandPrediction)
+admin.site.register(CrowdObservation)
+admin.site.register(FleetAvailability)
+admin.site.register(AllocationRecommendation)
+admin.site.register(BusTransfer)
+admin.site.register(TransferApproval)
+admin.site.register(Notification)
+admin.site.register(NotificationDeliveryAttempt)
+admin.site.register(AllocationHistory)
+admin.site.register(AuditLog)
+admin.site.register(SystemOptimizationSetting)
+admin.site.register(PassengerRecord)
+admin.site.register(DepotFleet)
+admin.site.register(LiveBusOccupancy)

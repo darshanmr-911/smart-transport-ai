@@ -93,12 +93,12 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
     final filteredRoutes = _selectedBadgeFilter == 'All'
         ? allRoutes
         : allRoutes
-            .where(
-              (r) =>
-                  (r as Map<String, dynamic>)['demand_badge'] ==
-                  _selectedBadgeFilter,
-            )
-            .toList();
+              .where(
+                (r) =>
+                    (r as Map<String, dynamic>)['demand_badge'] ==
+                    _selectedBadgeFilter,
+              )
+              .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -136,8 +136,10 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
                               decoration: InputDecoration(
                                 isDense: true,
                                 filled: true,
-                                fillColor: Colors.white,
-                                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                                prefixIcon: const Icon(
+                                  Icons.search_rounded,
+                                  size: 20,
+                                ),
                                 hintText: 'Search route, schedule (SCCH), origin or destination...',
                                 suffixIcon: _searchController.text.isNotEmpty
                                     ? IconButton(
@@ -150,7 +152,9 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
                                     : null,
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                  borderSide: const BorderSide(
+                                    color: Color(0xFFE2E8F0),
+                                  ),
                                 ),
                               ),
                             ),
@@ -169,7 +173,10 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
                           children: [
                             const Text(
                               'Service: ',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                             ..._serviceTypes.map((st) {
                               final selected = _selectedServiceType == st;
@@ -190,7 +197,10 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
                             const SizedBox(width: 10),
                             const Text(
                               'Demand: ',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                             ..._badgeFilters.map((bf) {
                               final selected = _selectedBadgeFilter == bf;
@@ -222,23 +232,23 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
                           message: 'Analyzing route-wise passenger demand...',
                         )
                       : _error != null && _routesData == null
-                          ? Center(child: Text('Error: $_error'))
-                          : filteredRoutes.isEmpty
-                              ? const Center(
-                                  child: Text('No routes match the selected filters.'),
-                                )
-                              : ListView.builder(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 6,
-                                  ),
-                                  itemCount: filteredRoutes.length,
-                                  itemBuilder: (context, index) {
-                                    final r = filteredRoutes[index]
-                                        as Map<String, dynamic>;
-                                    return _RoutePredictionTile(route: r);
-                                  },
-                                ),
+                      ? Center(child: Text('Error: $_error'))
+                      : filteredRoutes.isEmpty
+                      ? const Center(
+                          child: Text('No routes match the selected filters.'),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 6,
+                          ),
+                          itemCount: filteredRoutes.length,
+                          itemBuilder: (context, index) {
+                            final r =
+                                filteredRoutes[index] as Map<String, dynamic>;
+                            return _RoutePredictionTile(route: r);
+                          },
+                        ),
                 ),
               ],
             ),
@@ -256,6 +266,7 @@ class _RoutePredictionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final badge = (route['demand_badge'] as String?) ?? 'Medium';
     final totalNum = (route['predicted_total'] as num?)?.toInt() ?? 0;
     final shakthi = AppFormatters.number(route['shakthi'] as num?);
@@ -274,7 +285,10 @@ class _RoutePredictionTile extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFE3F2FD),
                     borderRadius: BorderRadius.circular(6),
@@ -300,16 +314,19 @@ class _RoutePredictionTile extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               (route['route'] as String?) ?? '',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
+                color: theme.colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               '${route['origin']} → ${route['destination']}  (${route['inter_intra']})',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             const Divider(height: 18),
             Wrap(
@@ -358,17 +375,21 @@ class _RouteMetric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final textStyle = TextStyle(
       fontSize: 13,
       fontWeight: bold || highlight ? FontWeight.w800 : FontWeight.w600,
-      color: highlight ? const Color(0xFFC62828) : const Color(0xFF0F172A),
+      color: highlight ? const Color(0xFFC62828) : theme.colorScheme.onSurface,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+          style: TextStyle(
+            fontSize: 11,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         if (numericValue != null)
           AnimatedCounterText(

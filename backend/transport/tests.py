@@ -113,6 +113,11 @@ class RestAPIEndpointTests(TestCase):
         self.assertEqual(res_fleet.status_code, 200)
         self.assertEqual(len(res_fleet.json()["depots"]), 2)
 
+        from django.contrib.auth.models import User
+
+        self.assertEqual(self.client.patch("/api/fleet/Ramanagara/", {}, format="json").status_code, 401)
+        self.assertEqual(self.client.post("/api/occupancy/simulate/", {}, format="json").status_code, 401)
+        self.client.force_authenticate(User.objects.create_superuser(username="fleet-test"))
         res_patch = self.client.patch(
             "/api/fleet/Ramanagara/",
             {"available_buses": 9},

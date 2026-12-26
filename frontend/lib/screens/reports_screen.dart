@@ -76,10 +76,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       month: provider.selectedMonth,
     );
 
-    final launched = await launchUrl(
-      uri,
-      mode: LaunchMode.externalApplication,
-    );
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not open download link: $uri')),
@@ -89,6 +86,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final report = (_reportPayload?['report'] as Map<String, dynamic>?) ?? {};
     final summary = (report['summary'] as List<dynamic>?) ?? [];
     final headers = (report['headers'] as List<dynamic>?) ?? [];
@@ -145,7 +143,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                   size: 16,
                                   color: selected
                                       ? Colors.white
-                                      : const Color(0xFF0D47A1),
+                                      : theme.colorScheme.primary,
                                 ),
                                 label: Text(label),
                                 selected: selected,
@@ -154,7 +152,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                 labelStyle: TextStyle(
                                   color: selected
                                       ? Colors.white
-                                      : const Color(0xFF0F172A),
+                                      : theme.colorScheme.onSurface,
                                   fontWeight: FontWeight.w700,
                                 ),
                                 onSelected: (_) {
@@ -228,9 +226,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                             const SizedBox(height: 3),
                             Text(
                               '${report['subtitle']}  •  Rows: ${report['total_rows']}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF64748B),
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
                             const SizedBox(height: 14),
@@ -245,10 +243,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                     vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFF8FAFC),
+                                    color: theme.colorScheme.surfaceContainerHigh,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: const Color(0xFFE2E8F0),
+                                      color: theme.colorScheme.outlineVariant,
                                     ),
                                   ),
                                   child: Column(
@@ -257,9 +255,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                     children: [
                                       Text(
                                         '${listPair[0]}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11,
-                                          color: Color(0xFF64748B),
+                                          color: theme
+                                              .colorScheme
+                                              .onSurfaceVariant,
                                         ),
                                       ),
                                       Text(
@@ -279,7 +279,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                               scrollDirection: Axis.horizontal,
                               child: DataTable(
                                 headingRowColor: WidgetStateProperty.all(
-                                  const Color(0xFFEFF6FF),
+                                  theme.colorScheme.surfaceContainerHighest,
                                 ),
                                 columns: headers
                                     .map(

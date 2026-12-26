@@ -89,7 +89,8 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                     const SizedBox(height: 14),
                     if (_isLoading && _eventsPayload == null)
                       const BusLoadingWidget(
-                        message: 'Predicting festival & jathre ridership surges...',
+                        message:
+                            'Predicting festival & jathre ridership surges...',
                       )
                     else if (_error != null && _eventsPayload == null)
                       Card(
@@ -108,7 +109,8 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                         ),
                       )
                     else ...[
-                      if (events.isNotEmpty) _EventSurgeChartCard(events: events),
+                      if (events.isNotEmpty)
+                        _EventSurgeChartCard(events: events),
                       const SizedBox(height: 14),
                       Text(
                         'Upcoming Festivals, Jathres & Campus Events (${events.length})',
@@ -121,7 +123,9 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                       ...events.map(
                         (ev) => Padding(
                           padding: const EdgeInsets.only(bottom: 12),
-                          child: _EventSurgeCard(event: ev as Map<String, dynamic>),
+                          child: _EventSurgeCard(
+                            event: ev as Map<String, dynamic>,
+                          ),
                         ),
                       ),
                     ],
@@ -163,7 +167,10 @@ class _EventSurgeChartCard extends StatelessWidget {
                 BarChartData(
                   alignment: BarChartAlignment.spaceAround,
                   borderData: FlBorderData(show: false),
-                  gridData: const FlGridData(show: true, drawVerticalLine: false),
+                  gridData: const FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                  ),
                   titlesData: FlTitlesData(
                     topTitles: const AxisTitles(
                       sideTitles: SideTitles(showTitles: false),
@@ -191,7 +198,9 @@ class _EventSurgeChartCard extends StatelessWidget {
                             return const SizedBox.shrink();
                           }
                           final ev = topEvents[idx] as Map<String, dynamic>;
-                          final shortName = (ev['name'] as String).split(' ').first;
+                          final shortName = (ev['name'] as String)
+                              .split(' ')
+                              .first;
                           return Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
@@ -242,13 +251,16 @@ class _EventSurgeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final surgePct = event['predicted_surge_pct'];
     final extraBuses = event['extra_buses_recommended'];
     final extraPax = AppFormatters.number(
       event['predicted_extra_daily_passengers'] as num?,
     );
     final affectedRoutes = (event['affected_routes'] as List<dynamic>?) ?? [];
-    final depots = ((event['depots_affected'] as List<dynamic>?) ?? []).join(', ');
+    final depots = ((event['depots_affected'] as List<dynamic>?) ?? []).join(
+      ', ',
+    );
 
     return Card(
       child: Padding(
@@ -285,9 +297,9 @@ class _EventSurgeCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         '${event['category']}  •  ${event['date_window']}  •  Depots: $depots',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: theme.colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -300,7 +312,10 @@ class _EventSurgeCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               (event['description'] as String?) ?? '',
-              style: const TextStyle(fontSize: 12.5, color: Color(0xFF334155)),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: theme.colorScheme.onSurface,
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -334,9 +349,12 @@ class _EventSurgeCard extends StatelessWidget {
                 children: affectedRoutes.map((r) {
                   final routeMap = r as Map<String, dynamic>;
                   return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
+                      color: theme.colorScheme.surfaceContainerHigh,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(

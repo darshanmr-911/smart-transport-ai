@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../theme/app_theme.dart';
 
 class StatusBadge extends StatefulWidget {
@@ -67,7 +68,9 @@ class _StatusBadgeState extends State<StatusBadge>
 
   @override
   Widget build(BuildContext context) {
-    final color = AppTheme.badgeColor(widget.label);
+    final baseColor = AppTheme.badgeColor(widget.label);
+    final theme = Theme.of(context);
+    final color = AppTheme.accentText(theme, baseColor);
     final controller = _pulseController;
 
     Widget badgeBody(double glowAlpha) {
@@ -77,7 +80,10 @@ class _StatusBadgeState extends State<StatusBadge>
           vertical: widget.compact ? 3 : 5,
         ),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12 + glowAlpha * 0.10),
+          color: Color.alphaBlend(
+            baseColor.withValues(alpha: 0.12 + glowAlpha * 0.10),
+            theme.colorScheme.surface,
+          ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: color.withValues(alpha: 0.35 + glowAlpha * 0.45),
@@ -103,10 +109,7 @@ class _StatusBadgeState extends State<StatusBadge>
               Container(
                 width: widget.compact ? 6 : 7,
                 height: widget.compact ? 6 : 7,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                ),
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               ),
               const SizedBox(width: 5),
             ],
@@ -132,10 +135,7 @@ class _StatusBadgeState extends State<StatusBadge>
       builder: (context, _) {
         final v = Curves.easeInOut.transform(controller.value);
         final scale = 0.96 + (0.07 * v);
-        return Transform.scale(
-          scale: scale,
-          child: badgeBody(v),
-        );
+        return Transform.scale(scale: scale, child: badgeBody(v));
       },
     );
   }
