@@ -4,4 +4,4 @@
 - [x] Verify dashboard, API integration and authentication
 - [x] Verify map, simulation and manager workflows
 - [x] Run scenarios, analysis, tests and builds
-- [ ] Document operation and limitations
+- [x] Document operation and limitations

@@ -1,11 +1,8 @@
-# smart_transport_ai
+# Smart Transport AI client
 
-A new Flutter project.
+Run `flutter pub get`, `flutter analyze` and `flutter test` in this directory. Start Django from the root with `./dev.sh api`, then run `flutter run -d macos` here. See the [fleet guide](../docs/fleet.md) for API endpoints, login, integration tests and Android builds.
 
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
+## Flutter starter references
 A few resources to get you started if this is your first Flutter project:
 
 - [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)

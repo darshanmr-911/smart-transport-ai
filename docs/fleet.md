@@ -1,0 +1,273 @@
+# Dynamic fleet operation
+
+## Apple Silicon setup
+
+Verified toolchain on arm64 includes Python 3.14.0, Django 5.2.20, psycopg 3.3.11, Celery 5.7.0, XGBoost 3.5.0, OR-Tools 9.15.6755, Flutter 3.50.3, Dart 3.14.3, Homebrew 7.0.22 and Git 2.54.0. Use Xcode for macOS. The installed Android command-line toolchain can build the APK.
+
+Run commands from the repository root unless a block changes the directory.
+
+```sh
+cd /Users/darshan911icloud.com/Projects/smart-transport-ai
+# For a new checkout only
+python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+(cd frontend && flutter pub get)
+```
+
+### Single-user demo
+
+The existing SQLite database contains 10 depots, 159 routes, 2,607 passenger records and nine profiles. Leave it in place. From the project root, run each line in its own terminal.
+
+```sh
+./dev.sh api
+./dev.sh macos
+```
+
+The launcher selects SQLite unless the shell exports DB_ENGINE. It limits numerical library threads and disables Django's development reloader. Use Chrome instead with `./dev.sh chrome`. The local account selector in debug builds assumes the seed password. Default demo credentials are `superadmin` and `Transport@2026`. Never expose demo accounts to other networks. To test a fresh SQLite database, export `DB_ENGINE=sqlite` and use the database initialization block below.
+
+### PostgreSQL, Redis and background monitoring
+
+These commands assume a new Homebrew PostgreSQL 17 installation with the macOS user as the initial local administrator. Reuse an existing compatible cluster if present. Run the install and database creation commands once.
+
+```sh
+brew install postgresql@17 redis
+brew services start postgresql@17
+brew services start redis
+"$(brew --prefix postgresql@17)/bin/createdb" smart_transport_ai
+```
+
+Run `./dev.sh services` to start both installed services. Export these variables in **each** terminal for the PostgreSQL stack. Supply the local database password if the server requires one. Django also loads backend/.env, then the root .env. Shell variables take precedence.
+
+```sh
+export DB_ENGINE=postgresql DB_FALLBACK_SQLITE=false
+export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5432
+export POSTGRES_DB=smart_transport_ai POSTGRES_USER="$(id -un)"
+export POSTGRES_PASSWORD=""
+export CELERY_BROKER_URL=redis://127.0.0.1:6379/0
+export CELERY_RESULT_BACKEND=redis://127.0.0.1:6379/0
+export CELERY_TASK_ALWAYS_EAGER=false
+```
+
+**Fresh demo database only.** The workbook loader replaces legacy passenger and occupancy rows. Seeding provisions demo users and sample fleet data. Back up existing data first and use the incremental importer for additions.
+
+```sh
+backend/.venv/bin/python backend/manage.py migrate
+backend/.venv/bin/python backend/manage.py load_depot_data
+backend/.venv/bin/python backend/manage.py seed_transport_network
+backend/.venv/bin/python backend/manage.py train_demand_models
+```
+
+Run these in separate terminals with the same environment. The worker uses a single process. Only one Beat scheduler should run.
+
+```sh
+./dev.sh api
+./dev.sh worker
+./dev.sh beat
+./dev.sh macos
+```
+
+Equivalent backend commands from backend/ are given below.
+
+```sh
+.venv/bin/python manage.py runserver 127.0.0.1:8000 --noreload
+.venv/bin/python -m celery -A smart_transport worker -P solo -c 1 -l info
+.venv/bin/python -m celery -A smart_transport beat -l info --schedule .venv/celerybeat-schedule
+```
+
+Check [health](http://127.0.0.1:8000/api/health/), [Swagger](http://127.0.0.1:8000/api/docs/) and [OpenAPI](http://127.0.0.1:8000/api/schema/). The default desktop and web base is `http://127.0.0.1:8000/api`. Android emulators use `http://10.0.2.2:8000/api`. Use the following for a USB device with debugging enabled.
+
+```sh
+flutter devices
+adb reverse tcp:8000 tcp:8000
+API_BASE_URL=http://127.0.0.1:8000/api ./dev.sh android DEVICE_ID
+```
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[Flutter dashboards] -->|JWT and REST| API[Django REST]
+  UI -->|tiles| OSM[OpenStreetMap]
+  Files[CSV and Excel] --> Import[Dataset importer]
+  Import --> DB[(PostgreSQL)]
+  API --> DB
+  API --> ML[Demand models]
+  ML --> DB
+  API --> Solver[OR-Tools SCIP]
+  Solver --> Workflow[Transfers and approvals]
+  Workflow --> DB
+  Workflow --> Inbox[Manager notifications]
+  Inbox --> DB
+  Inbox -. optional .-> FCM[Firebase HTTP v1]
+  Beat[Celery Beat] --> Redis --> Worker[Celery worker]
+  Worker --> Solver
+  Worker --> Inbox
+```
+
+## Entity relationships
+
+```mermaid
+erDiagram
+  TransportOperator ||--o{ Depot : owns
+  Depot ||--o{ DepotDistance : connects
+  Depot ||--o{ Route : operates
+  Depot ||--o{ Bus : holds
+  Depot ||--o{ Driver : assigns
+  User ||--o| UserProfile : authorizes
+  Depot o|--o{ UserProfile : scopes
+  Route ||--o{ BusSchedule : schedules
+  Bus o|--o{ BusSchedule : serves
+  Driver o|--o{ BusSchedule : operates
+  Route ||--o{ PassengerDemand : records
+  Route ||--o{ DemandPrediction : forecasts
+  Depot o|--o{ Event : hosts
+  Event o|--o{ CrowdObservation : contextualizes
+  Depot ||--o{ FleetAvailability : snapshots
+  Depot ||--o{ BusTransfer : sends
+  Depot ||--o{ BusTransfer : receives
+  AllocationRecommendation o|--o{ BusTransfer : proposes
+  Bus }o--o{ BusTransfer : assigned
+  BusTransfer ||--o{ TransferApproval : requires
+  BusTransfer o|--o{ AllocationHistory : records
+  BusTransfer o|--o{ Notification : triggers
+  User ||--o{ Notification : receives
+  Notification ||--o{ NotificationDeliveryAttempt : logs
+```
+
+The diagram shows key relationships. DatasetImportLog, AuditLog, ModelTrainingHistory and SystemOptimizationSetting store provenance, changes, benchmarks and thresholds. PassengerRecord, DepotFleet and LiveBusOccupancy support the older analytics views.
+
+## API guide
+
+Use JSON under `/api/` and include `Authorization: Bearer <access>` for operational calls. The schema lists 47 paths. Some hand-built response objects have limited schema detail. The examples below use relative URLs with trailing slashes.
+
+| Method and path | Behavior |
+| --- | --- |
+| POST auth/login/ | Send username and password. Returns user, access and refresh. An optional fcm_device_token registers an externally obtained device token. |
+| POST auth/refresh/ | Send refresh. Flutter retries once after a 401 and shares refresh work across simultaneous requests. |
+| GET auth/me/ | Current identity, role and assigned depot. |
+| GET dashboard/ | Legacy summary with depot, weather, year and month filters. |
+| GET or POST v2/depots/, v2/buses/, v2/routes/, v2/events/ | Read inventory or create authorized records. Use PATCH on the individual ID URL for edits. |
+| GET v2/map-overview/ | Active routes, depot fleet counts, transfer states and events. |
+| GET ml/models/ and POST ml/retrain/ | Inspect results or request manager-authorized training. |
+| POST ml/predict/ | Supply route_id, target_date in YYYY-MM-DD format, time_slot, weather and traffic. Set persist to false for a preview. |
+| GET routes/demand-band/ | Set band to high or low. |
+| POST v2/crowd/ | Submit depot_id, observed_crowd_count, existing_buses, bus_capacity and source. MANUAL_MANAGER can create requests. SIMULATED_REALTIME previews only. |
+| POST v2/allocations/optimize/ | Send demands with depot_id, predicted_passengers, bus_capacity, trips_per_bus and existing_buses. Set materialize to false to preview. |
+| GET v2/transfers/ and POST v2/transfers/{id}/action/ | Inspect requests or send action, stage and comments. |
+| GET v2/notifications/ | Optional unread_only=true. Returns unread_count and up to 60 recent entries. |
+| POST v2/notifications/{id}/decision/ | Send APPROVE or REJECT as action on a linked inbox item. Also supports REQUEST_MODIFICATION with modified_buses_count. |
+| POST v2/notifications/{id}/read/ or retry/ | Mark a personal item read or retry a failed push. Use v2/notifications/read-all/ for bulk reading. |
+| GET v2/allocation-history/ | Recent transfers and audits. |
+| POST v2/reallocation/evaluate/ | Evaluate active assignments and return or onward transfer opportunities. |
+| GET or POST v2/simulation/ | List depot codes and presets or compute an isolated scenario. |
+| GET v2/settings/ | Read configuration. Changes require administrator rights. |
+| GET reports/ and reports/export/ | Preview and download legacy PDF or Excel analytics. |
+
+### Simulated match and simultaneous event
+
+Use this POST body with v2/simulation/. Remove parallel_events for the standalone match. The primary event's destination weights are relative. Each extra event uses its own passenger and on-site bus counts and shares the primary service window, capacity, drop rate and donor pool. Times are local, with an earlier end interpreted as the next day.
+
+```json
+{
+  "preset": "rcb_match",
+  "target_depot_code": "CSH",
+  "event_location": "Stadium",
+  "event_type": "SPORTS_MATCH",
+  "event_start_time": "18:00",
+  "event_end_time": "23:00",
+  "crowd_size": 3000,
+  "bus_capacity": 50,
+  "available_buses": 35,
+  "surplus_buses_override": 25,
+  "destination_weights": {"Majestic": 3, "Silk Board": 2, "Banashankari": 1},
+  "parallel_events": [
+    {"depot_code": "MYS", "label": "Fair", "passengers": 500, "existing_buses": 4}
+  ],
+  "demand_drop_pct": 65
+}
+```
+
+The simulator treats crowd size as a scenario input. The four stages model forecast, dispatch, dispersal and post-peak demand. Dispatch deadlines subtract corridor travel time from dispersal. Approval planning adds 15 minutes. The simulator suggests pre-positioning when the lead time exceeds the available window. It sends no operational notifications. Use the manager workflow on a separate demo database to exercise actual transitions.
+
+## Dataset and training
+
+The source workbooks in data/ contain 1,672 Ramanagara and 935 Harohalli monthly rows. Check the provenance response at datasets/provenance/ before interpreting synthetic or reconciled records as measured observations. An accepted CSV header is shown below.
+
+```csv
+Division,Travel Date,Schedule,Source,Dest,Bus Type,Women,Paid,Total Passengers,Provenance
+Kanakapura,15/11/2026,KKP-901,Kanakapura,Mysuru,Express,1200,800,2000,Actual
+```
+
+The importer normalizes column names and dates, derives missing totals when possible, checks duplicates and reports invalid rows. The Flutter screen accepts pasted CSV. POST multipart field file to datasets/import/ for Excel or CSV, or send csv_content and file_name as JSON. Review a dry run before removing the flag.
+
+```sh
+backend/.venv/bin/python backend/manage.py import_transport_dataset path/to/data.xlsx --dry-run
+backend/.venv/bin/python backend/manage.py train_demand_models
+```
+
+Training compares Ridge, Random Forest and XGBoost on chronological periods. Route history, lag features and seasonality inform the baseline. The interval layer applies slot shares, traffic, weather, event and holiday adjustments. Training writes model history and backend/machine_learning/artifacts/best_demand_model.joblib. Only use trusted artifacts. Tests train in temporary storage.
+
+The isolated benchmark trained on April 2025 through June 2026 and evaluated July through October 2026. These errors measure monthly passenger counts. They do not validate event attendance forecasts.
+
+| Model | MAE | RMSE | R² |
+| --- | ---: | ---: | ---: |
+| XGBoost, selected | 994.69 | 1461.13 | 0.9634 |
+| Ridge | 1102.23 | 1476.31 | 0.9626 |
+| Random Forest | 1043.93 | 1541.55 | 0.9593 |
+
+## Fleet decisions and manager workflow
+
+Compute required buses separately for each destination by rounding passengers divided by capacity and trips upward. Subtract existing buses with a floor of zero. The SCIP integer solver assigns buses from eligible donors, protects minimum service, considers crew and operator restrictions and penalizes unmet demand by priority. Arc costs incorporate distance, travel time and operating cost. A recommendation is a plan. Operational materialization locks source depots in order, reads reservations and locks eligible physical buses. A concurrent change can reduce the actual assigned quantity.
+
+1. Review the proposed source, receiving location, demand, capacity gap, count, reason and travel estimate. A source depot manager authorizes release and a destination manager accepts intake.
+2. Regional approval applies at the configured bus threshold or across regions or operators. Authorized regional and super-admin users can approve all stages. Rejections can trigger an alternative donor plan.
+3. After approval use DISPATCH, IN_TRANSIT, ARRIVE and ACTIVATE in order. The workflow records history, bus state changes and notifications.
+4. An observation triggers recalculation. Beat evaluates post-peak assignments every 15 minutes. Demand-drop, minimum-duration and cooldown checks protect against repeated moves. Return and onward transfer recommendations require review.
+
+The notification service stores an inbox record and delivery attempts per recipient. A recipient lock serializes deduplication in PostgreSQL. Flutter polls the foreground inbox and dashboard badge every 30 seconds. The map refresh interval is 60 seconds. Beat checks retryable push failures every five minutes. A named HTTP v1 response means Firebase accepted the message. Device receipt remains a separate check.
+
+## Verification on 27 December 2026
+
+```sh
+backend/.venv/bin/python backend/manage.py check
+backend/.venv/bin/python backend/manage.py makemigrations --check --dry-run
+backend/.venv/bin/python backend/manage.py migrate --check
+backend/.venv/bin/python backend/manage.py spectacular --validate --file /tmp/transport-schema.yml
+(cd backend && .venv/bin/python manage.py test)
+backend/.venv/bin/python backend/verify_flutter.py
+```
+
+| Check | Result |
+| --- | --- |
+| Django checks, migrations and OpenAPI validation | Passed. No migration drift. |
+| PostgreSQL | 30 tests passed on an isolated PostgreSQL 19 beta instance. Includes two simultaneous allocators. SQLite lacks row locking and skips this test. |
+| Flutter | Analyzer clean, five automated tests passed and one live Flutter HTTP client test passed against temporary Django data. |
+| Builds | Android debug APK, macOS debug app and web debug bundle built successfully. |
+| Mysuru | The optimizer fixture used 10 Kanakapura and 5 Harohalli buses with no remaining shortage. The workflow test exercised approval, dispatch, arrival and post-event evaluation. |
+| Stadium | 1,500, 1,000 and 500 passengers require 30, 20 and 10 buses. With 35 present, 25 additional buses covered the preview. A separate operational test approved linked inbox requests. |
+| Simultaneous demand | Combined demand required 70 buses with 35 on site. Seven shared transfers left 1,400 passengers waiting. |
+| Sudden crowd | 2,000 passengers and 20 buses at 50 seats produced a 20-bus shortage. Preview left records unchanged. A manager report produced notifications and transfers. |
+
+### Build and deploy
+
+```sh
+cd frontend
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug
+flutter build macos --debug
+flutter build web --debug
+```
+
+Outputs relative to frontend/ are build/app/outputs/flutter-apk/app-debug.apk, build/macos/Build/Products/Debug/smart_transport_ai.app and build/web/. For a release configure signing, an HTTPS API and platform permissions first. Pass `--dart-define=API_BASE_URL=https://your-host.example/api` when building. Review Android cleartext settings and use a signed Keychain-capable macOS app. Flutter uses secure storage with a memory-only fallback if the platform rejects persistence. Existing plaintext preference tokens are removed and a fresh sign-in may be required.
+
+For server deployment provision PostgreSQL and Redis with credentials, set DB_FALLBACK_SQLITE=false, DJANGO_DEBUG=false, DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS and DJANGO_CORS_ORIGINS. Set the database and Celery variables from setup. Install backend requirements, run migrate, create a real administrator using createsuperuser and import authorized data. Run manage.py check --deploy and resolve environment warnings. Serve smart_transport.wsgi:application with a production WSGI server behind HTTPS. Use a persistent, restricted model directory shared between API and worker processes. Run one Beat scheduler and the worker separately. Back up the database and model history. Restrict legacy unauthenticated analytics and report reads at the gateway before exposing the service.
+
+### External dependencies and limits
+
+- The desktop, web and Android builds were compiled. Interactive device behavior, production signing and Keychain persistence were not verified.
+- Map markers use registered coordinates, predictions and database transfer states. Lines are estimated corridors. No live GPS, CCTV or ticketing feed was verified. OSM tiles require connectivity.
+- Redis worker and Beat operation was not verified against a running broker. Celery task logic was tested directly.
+- Firebase was tested with mocked transport only. Set FCM_ENABLED=true, FCM_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS to a private server-side credential file. Register valid device tokens. Native Flutter Firebase registration and device receipt remain unverified. No credential belongs in the app or Git.
+- The calculator uses one shared event window and a post-peak drop. Separate schedules per simultaneous event, live dispatch telemetry and automatic physical bus movement are outside this simulation. The legacy analytics screens retain historical sample periods.
