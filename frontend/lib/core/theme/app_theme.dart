@@ -17,7 +17,7 @@ class AppTheme {
   static const Color borderColor = Color(0xFFE7E1DF);
 
   static const LinearGradient brandGradient = LinearGradient(
-    colors: [ksrtcRedDark, ksrtcRed, Color(0xFFE53935)],
+    colors: [ksrtcRedDark, ksrtcRed, Color(0xFFD32F2F)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -28,6 +28,7 @@ class AppTheme {
       primary: ksrtcRed,
       secondary: ksrtcSilver,
       tertiary: ksrtcYellow,
+      onTertiary: Colors.black,
       brightness: Brightness.light,
     );
 
@@ -127,8 +128,10 @@ class AppTheme {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: ksrtcRed,
       primary: const Color(0xFFFF6B62),
+      onPrimary: const Color(0xFF260604),
       secondary: const Color(0xFFB0BEC5),
       tertiary: ksrtcYellow,
+      onTertiary: Colors.black,
       brightness: Brightness.dark,
       surface: surface,
     );
@@ -226,6 +229,8 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: const Color(0xFF303943),
+        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+        actionTextColor: const Color(0xFFFFB4AC),
         shape: shape12,
       ),
       dividerTheme: const DividerThemeData(color: border, thickness: 1),
@@ -233,6 +238,12 @@ class AppTheme {
         color: Color(0xFFFF6B62),
       ),
     );
+  }
+
+  static Color accentText(ThemeData theme, Color accent) {
+    return theme.brightness == Brightness.dark
+        ? Color.lerp(accent, Colors.white, 0.60)!
+        : Color.lerp(accent, Colors.black, 0.34)!;
   }
 
   static Color badgeColor(String label) {
