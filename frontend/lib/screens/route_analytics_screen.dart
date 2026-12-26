@@ -136,7 +136,6 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
                               decoration: InputDecoration(
                                 isDense: true,
                                 filled: true,
-                                fillColor: Colors.white,
                                 prefixIcon: const Icon(
                                   Icons.search_rounded,
                                   size: 20,
