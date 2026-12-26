@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -23,8 +24,12 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _usernameCtrl = TextEditingController(text: 'superadmin');
-  final _passwordCtrl = TextEditingController(text: 'Transport@2026');
+  final _usernameCtrl = TextEditingController(
+    text: kDebugMode ? 'superadmin' : '',
+  );
+  final _passwordCtrl = TextEditingController(
+    text: kDebugMode ? 'Transport@2026' : '',
+  );
 
   bool _obscurePassword = true;
   bool _isSubmitting = false;
@@ -73,7 +78,9 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDemoRoles());
+    if (kDebugMode) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadDemoRoles());
+    }
   }
 
   @override
@@ -327,48 +334,50 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         const SizedBox(height: 20),
-                        Divider(color: theme.dividerColor),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Quick-Select Operational Role (Demo Accounts)',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: theme.colorScheme.onSurfaceVariant,
+                        if (kDebugMode) ...[
+                          Divider(color: theme.dividerColor),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Quick-Select Operational Role (Demo Accounts)',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: accounts.map((acc) {
-                            final uname = '${acc['username']}';
-                            final roleLbl = '${acc['role_display']}';
-                            final depotLbl = '${acc['depot']}';
-                            final isSelected = _usernameCtrl.text == uname;
-                            return ActionChip(
-                              avatar: Icon(
-                                uname.startsWith('driver')
-                                    ? Icons.sports_motorsports_outlined
-                                    : Icons.verified_user_outlined,
-                                size: 15,
-                                color: isSelected
-                                    ? theme.colorScheme.primary
-                                    : null,
-                              ),
-                              label: Text(
-                                '$roleLbl ($depotLbl)',
-                                style: const TextStyle(fontSize: 11.5),
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _usernameCtrl.text = uname;
-                                  _passwordCtrl.text = 'Transport@2026';
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: accounts.map((acc) {
+                              final uname = '${acc['username']}';
+                              final roleLbl = '${acc['role_display']}';
+                              final depotLbl = '${acc['depot']}';
+                              final isSelected = _usernameCtrl.text == uname;
+                              return ActionChip(
+                                avatar: Icon(
+                                  uname.startsWith('driver')
+                                      ? Icons.sports_motorsports_outlined
+                                      : Icons.verified_user_outlined,
+                                  size: 15,
+                                  color: isSelected
+                                      ? theme.colorScheme.primary
+                                      : null,
+                                ),
+                                label: Text(
+                                  '$roleLbl ($depotLbl)',
+                                  style: const TextStyle(fontSize: 11.5),
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _usernameCtrl.text = uname;
+                                    _passwordCtrl.text = 'Transport@2026';
+                                  });
+                                },
+                              );
+                            }).toList(),
+                          ),
+                        ],
                       ],
                     ),
                   ),

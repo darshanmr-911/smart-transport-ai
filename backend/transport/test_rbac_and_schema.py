@@ -62,6 +62,18 @@ class NormalizedSchemaAndRBACTests(TestCase):
         self.assertEqual(actual_count, 88 + 55)  # Oct-2026 Ramanagara (88) + Aug-2026 Harohalli (55)
         self.assertEqual(actual_count + synth_count, 2607)
 
+    def test_unassigned_users_and_drivers_cannot_modify_fleet(self):
+        for user in (User.objects.create_user("unassigned"), User.objects.get(username="driver_ravi")):
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.patch("/api/fleet/Ramanagara/", {}, format="json").status_code, 403)
+            self.assertEqual(self.client.post("/api/occupancy/simulate/", {}, format="json").status_code, 403)
+        other = BusSchedule.objects.exclude(driver__user=user).first()
+        self.assertIsNotNone(other)
+        response = self.client.post("/api/v2/driver/assignments/", {
+            "schedule_id": other.pk, "trip_status": "COMPLETED",
+        }, format="json")
+        self.assertEqual(response.status_code, 404)
+
     def test_unique_constraints_prevent_duplicates(self):
         rmn = Depot.objects.get(code="RMN")
         hrh = Depot.objects.get(code="HRH")

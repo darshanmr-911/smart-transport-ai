@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404
@@ -17,7 +18,7 @@ from .permissions import IsAuthenticatedRole, IsSuperAdmin, get_user_profile, ge
 
 def serialize_user_with_profile(user: User) -> dict:
     profile = get_user_profile(user)
-    role = get_user_role(user) or UserRoleChoices.DEPOT_MANAGER
+    role = get_user_role(user) or "UNASSIGNED"
     assigned_depot = profile.assigned_depot if profile else None
     managed_depots = list(profile.managed_depots.values("id", "code", "name")) if profile else []
     driver_rec = getattr(user, "driver_record", None)
@@ -102,6 +103,8 @@ class DemoRolesDirectoryView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
+        if not settings.DEBUG:
+            return Response({"accounts": []})
         profiles = UserProfile.objects.select_related("user", "assigned_depot").filter(
             user__is_active=True
         )

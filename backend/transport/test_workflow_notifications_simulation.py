@@ -299,3 +299,39 @@ class WorkflowNotificationsAndSimulationTests(TestCase):
             **admin_headers,
         )
         self.assertEqual(bad_cctv.status_code, 400)
+
+    def test_parallel_events_share_surplus_and_leave_operational_fleet_untouched(self):
+        headers = self._auth("superadmin")
+        before = BusTransfer.objects.count()
+        payload = {
+            "preset": "rcb_match", "crowd_size": 3000, "bus_capacity": 50,
+            "event_start_time": "18:00", "event_end_time": "23:00",
+            "destination_weights": {"Majestic": 3, "Silk Board": 2, "Banashankari": 1},
+            "surplus_buses_override": 7,
+            "parallel_events": [{"depot_code": "MYS", "label": "Fair", "passengers": 500, "existing_buses": 0}],
+        }
+        response = self.client.post("/api/v2/simulation/", payload, format="json", **headers)
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertEqual([r["predicted_passengers"] for r in data["before_after_chart"]], [1500, 1000, 500, 500])
+        self.assertEqual(data["kpis"]["required_buses"], 70)
+        self.assertEqual(data["kpis"]["recommended_transfers_count"], 7)
+        self.assertEqual(data["kpis"]["remaining_passengers"], 1400)
+        self.assertEqual(BusTransfer.objects.count(), before)
+        payload["event_end_time"] = "26:00"
+        self.assertEqual(self.client.post("/api/v2/simulation/", payload, format="json", **headers).status_code, 400)
+
+    def test_dashboard_api_contracts(self):
+        headers = self._auth("superadmin")
+        for endpoint in (
+            "depots", "map-overview", "buses", "routes", "events", "crowd",
+            "allocations/optimize", "reallocation/evaluate", "transfers",
+            "notifications", "allocation-history", "simulation", "settings",
+        ):
+            with self.subTest(endpoint=endpoint):
+                response = self.client.get(f"/api/v2/{endpoint}/", **headers)
+                self.assertEqual(response.status_code, 200, response.content[:500])
+                self.assertIsInstance(response.json(), dict)
+                if endpoint == "map-overview":
+                    from .models import Route
+                    self.assertEqual(len(response.json()["route_corridors"]), Route.objects.filter(is_active=True).count())

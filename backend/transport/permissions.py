@@ -18,7 +18,7 @@ def get_user_role(user) -> str | None:
     try:
         return UserProfile.objects.get(user=user).role
     except UserProfile.DoesNotExist:
-        return UserRoleChoices.DEPOT_MANAGER
+        return None
 
 
 def get_user_profile(user) -> UserProfile | None:
@@ -40,7 +40,7 @@ class IsAuthenticatedRole(BasePermission):
     """Requires an authenticated user with any valid Smart Transport AI role."""
 
     def has_permission(self, request, view) -> bool:
-        return bool(request.user and request.user.is_authenticated)
+        return get_user_role(request.user) in UserRoleChoices.values
 
 
 class IsSuperAdmin(BasePermission):

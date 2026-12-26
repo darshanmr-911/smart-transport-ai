@@ -11,7 +11,10 @@ from datetime import timedelta
 from io import StringIO
 
 from django.core.management import call_command
-from django.test import TestCase
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from django.db import connections
+from django.test import TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.utils import timezone
 
 from machine_learning.optimization_engine import (
@@ -373,3 +376,41 @@ class DynamicBusOptimizationTests(TestCase):
         guarded = evaluate_post_peak_reallocation(current_demand_by_depot={hrh.id: 300})
         self.assertEqual(guarded["recommendations_count"], 0)
         self.assertEqual(guarded["skipped_by_guards"][0]["guard"], "MIN_ASSIGNMENT_DURATION")
+
+@skipUnlessDBFeature("has_select_for_update")
+class ConcurrentReservations(TransactionTestCase):
+    def test_two_allocators_cannot_reserve_the_same_bus(self):
+        call_command("load_depot_data", stdout=StringIO())
+        call_command("seed_transport_network", stdout=StringIO())
+        kkp = Depot.objects.get(code="KKP")
+        hrh = Depot.objects.get(code="HRH")
+        s_node = build_live_depot_supply_node(kkp, required_buses_override=20)
+        d_node = DemandNode(
+            key="hrh-test",
+            depot_id=hrh.id,
+            depot_name=hrh.name,
+            operator_code="KSRTC",
+            allow_inter_operator=True,
+            latitude=hrh.latitude,
+            longitude=hrh.longitude,
+            predicted_passengers=1000,
+            bus_capacity=50,
+            trips_per_bus=1,
+            existing_buses=16,
+            priority=PriorityChoices.HIGH,
+        )
+        plan = solve_fleet_allocation_ortools([s_node], [d_node])
+        barrier = Barrier(2)
+
+        def reserve():
+            try:
+                barrier.wait(timeout=10)
+                transfers = materialize_allocation_plan(plan)
+                return {bus.pk for transfer in transfers for bus in transfer.assigned_buses.all()}
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = [future.result() for future in [pool.submit(reserve), pool.submit(reserve)]]
+        self.assertTrue(first or second)
+        self.assertFalse(first & second)
