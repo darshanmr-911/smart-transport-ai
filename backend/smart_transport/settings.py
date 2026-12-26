@@ -208,3 +208,5 @@ FLEET_OPTIMIZATION_CONFIG = {
         os.getenv("REGIONAL_APPROVAL_BUS_THRESHOLD", "10")
     ),
 }
+
+TEST_RUNNER = "smart_transport.test_runner.TransportTestRunner"

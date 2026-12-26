@@ -3,5 +3,5 @@
 - [x] Verify backend, delivery and transfer safeguards
 - [x] Verify dashboard, API integration and authentication
 - [x] Verify map, simulation and manager workflows
-- [ ] Run scenarios, analysis, tests and builds
+- [x] Run scenarios, analysis, tests and builds
 - [ ] Document operation and limitations
