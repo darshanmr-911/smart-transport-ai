@@ -92,7 +92,7 @@ class FilterHeaderBar extends StatelessWidget {
                   depotLabel,
                   style: TextStyle(
                     color: isSelected
-                        ? Colors.white
+                        ? theme.colorScheme.onPrimary
                         : theme.brightness == Brightness.dark
                         ? const Color(0xFFF1F5F9)
                         : const Color(0xFF1E293B),
@@ -112,7 +112,7 @@ class FilterHeaderBar extends StatelessWidget {
                 ),
                 labelStyle: TextStyle(
                   color: isSelected
-                      ? Colors.white
+                      ? theme.colorScheme.onPrimary
                       : theme.brightness == Brightness.dark
                       ? const Color(0xFFE2E8F0)
                       : const Color(0xFF1E293B),
@@ -157,14 +157,14 @@ class FilterHeaderBar extends StatelessWidget {
                     weatherIcon(w),
                     size: 15,
                     color: isSelected
-                        ? Colors.white
+                        ? theme.colorScheme.onPrimary
                         : theme.colorScheme.onSurfaceVariant,
                   ),
                   label: Text(
                     w,
                     style: TextStyle(
                       color: isSelected
-                          ? Colors.white
+                          ? theme.colorScheme.onPrimary
                           : theme.brightness == Brightness.dark
                           ? const Color(0xFFF1F5F9)
                           : const Color(0xFF1E293B),
@@ -184,7 +184,7 @@ class FilterHeaderBar extends StatelessWidget {
                   ),
                   labelStyle: TextStyle(
                     color: isSelected
-                        ? Colors.white
+                        ? theme.colorScheme.onPrimary
                         : theme.brightness == Brightness.dark
                         ? const Color(0xFFE2E8F0)
                         : const Color(0xFF1E293B),
