@@ -125,7 +125,7 @@ def execute_transfer_decision(
 
     with transaction.atomic():
         transfer = (
-            BusTransfer.objects.select_for_update()
+            BusTransfer.objects.select_for_update(of=("self",))
             .select_related("source_depot", "destination_depot", "recommendation", "event")
             .get(id=transfer_id)
         )
@@ -398,7 +398,7 @@ def advance_transfer_execution(
 
     with transaction.atomic():
         transfer = (
-            BusTransfer.objects.select_for_update()
+            BusTransfer.objects.select_for_update(of=("self",))
             .select_related(
                 "source_depot",
                 "destination_depot",

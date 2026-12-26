@@ -190,7 +190,6 @@ CELERY_TASK_EAGER_PROPAGATES = True
 # Firebase Cloud Messaging (ONLY for push notifications)
 FCM_ENABLED = _env_bool("FCM_ENABLED", False)
 FCM_PROJECT_ID = os.getenv("FCM_PROJECT_ID", "")
-FCM_SERVER_KEY = os.getenv("FCM_SERVER_KEY", "")
 
 # Fleet Optimization & Reallocation Defaults
 FLEET_OPTIMIZATION_CONFIG = {

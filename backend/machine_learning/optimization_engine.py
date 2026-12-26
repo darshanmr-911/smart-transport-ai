@@ -511,8 +511,11 @@ def materialize_allocation_plan(
     created_transfers: list[BusTransfer] = []
 
     with transaction.atomic():
+        # Serialize overlapping source plans before reading the reservations.
+        source_ids = {item["source_depot_id"] for item in plan.get("allocations", [])}
+        list(Depot.objects.select_for_update().filter(pk__in=source_ids).order_by("pk"))
         already_locked_ids = set(
-            BusTransfer.objects.select_for_update()
+            BusTransfer.objects
             .filter(
                 is_simulation=is_simulation,
                 lifecycle_status__in=ACTIVE_TRANSFER_STATES,
@@ -556,7 +559,7 @@ def materialize_allocation_plan(
 
             requested_qty = int(item["allocated_buses"])
             selected_buses = ready_candidates[:requested_qty]
-            actual_qty = len(selected_buses) if not is_simulation and ready_candidates else requested_qty
+            actual_qty = len(selected_buses) if not is_simulation else requested_qty
             if actual_qty <= 0:
                 continue
 

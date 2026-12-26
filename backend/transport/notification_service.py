@@ -12,6 +12,8 @@ from __future__ import annotations
 from typing import Any
 
 import requests
+import google.auth
+from google.auth.transport.requests import Request
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -80,13 +82,13 @@ def _attempt_fcm_push(notification: Notification) -> NotificationDeliveryAttempt
     profile = getattr(notification.recipient, "profile", None)
     cfg = SystemOptimizationSetting.get_active()
     fcm_enabled = bool(getattr(settings, "FCM_ENABLED", False) or cfg.enable_fcm_push)
-    server_key = getattr(settings, "FCM_SERVER_KEY", "")
+    project = settings.FCM_PROJECT_ID
     device_token = profile.fcm_device_token if profile else ""
 
-    if not fcm_enabled or not server_key or not device_token:
+    if not fcm_enabled or not project or not device_token:
         reason_msg = (
-            "FCM push disabled or FCM_SERVER_KEY not configured."
-            if not (fcm_enabled and server_key)
+            "FCM push disabled or FCM_PROJECT_ID not configured."
+            if not (fcm_enabled and project)
             else "Recipient has no registered FCM device token."
         )
         return NotificationDeliveryAttempt.objects.create(
@@ -98,7 +100,7 @@ def _attempt_fcm_push(notification: Notification) -> NotificationDeliveryAttempt
         )
 
     payload = {
-        "to": device_token,
+        "token": device_token,
         "notification": {
             "title": notification.title,
             "body": notification.reason[:180],
@@ -114,22 +116,23 @@ def _attempt_fcm_push(notification: Notification) -> NotificationDeliveryAttempt
         },
     }
     try:
+        credentials, _ = google.auth.default(
+            scopes=["https://www.googleapis.com/auth/firebase.messaging"]
+        )
+        credentials.refresh(Request())
         resp = requests.post(
-            "https://fcm.googleapis.com/fcm/send",
-            json=payload,
+            f"https://fcm.googleapis.com/v1/projects/{project}/messages:send",
+            json={"message": payload},
             headers={
-                "Authorization": f"key={server_key}",
+                "Authorization": f"Bearer {credentials.token}",
                 "Content-Type": "application/json",
             },
             timeout=5,
         )
         if 200 <= resp.status_code < 300:
             body = resp.json() if resp.content else {}
-            if body.get("failure", 0) == 0:
-                msg_id = ""
-                results = body.get("results") or []
-                if results and isinstance(results[0], dict):
-                    msg_id = str(results[0].get("message_id", "fcm-ok"))
+            msg_id = body.get("name")
+            if msg_id:
                 notification.delivery_status = "PUSH_SENT"
                 notification.save(update_fields=["delivery_status"])
                 return NotificationDeliveryAttempt.objects.create(
@@ -137,7 +140,7 @@ def _attempt_fcm_push(notification: Notification) -> NotificationDeliveryAttempt
                     channel="FCM_PUSH",
                     attempt_number=attempt_no,
                     status="SUCCESS",
-                    provider_message_id=msg_id or "fcm-accepted",
+                    provider_message_id=msg_id,
                 )
             err_text = f"FCM reported failure: {body}"
         else:

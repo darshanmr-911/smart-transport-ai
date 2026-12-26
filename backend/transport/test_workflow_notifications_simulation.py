@@ -213,8 +213,9 @@ class WorkflowNotificationsAndSimulationTests(TestCase):
         self.assertTrue(all(a["source_depot_name"] != rejected_source_name for a in alts))
         self.assertTrue(AuditLog.objects.filter(action="TRANSFER_REJECTED").exists())
 
-    @override_settings(FCM_ENABLED=True, FCM_SERVER_KEY="test-mocked-fcm-key")
-    def test_notification_deduplication_fcm_failure_and_retry_plus_celery_tasks(self):
+    @override_settings(FCM_ENABLED=True, FCM_PROJECT_ID="test-project")
+    @patch("transport.notification_service.google.auth.default", return_value=(MagicMock(), "test-project"))
+    def test_notification_deduplication_fcm_failure_and_retry_plus_celery_tasks(self, credentials):
         user = User.objects.get(username="harohalli_mgr")
         user.profile.fcm_device_token = "device-tok-xyz"
         user.profile.save()
@@ -248,7 +249,7 @@ class WorkflowNotificationsAndSimulationTests(TestCase):
             status_code=200,
             content=b'{"failure":0,"results":[{"message_id":"fcm-msg-999"}]}',
         )
-        ok_resp.json.return_value = {"failure": 0, "results": [{"message_id": "fcm-msg-999"}]}
+        ok_resp.json.return_value = {"name": "projects/test-project/messages/fcm-msg-999"}
         with patch("transport.notification_service.requests.post", return_value=ok_resp):
             task_out = retry_pending_notifications_task()
         self.assertGreaterEqual(task_out["retried_count"], 1)

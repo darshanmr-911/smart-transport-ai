@@ -1771,7 +1771,7 @@ class SystemSettingsView(APIView):
                 "enable_fcm_push": cfg.enable_fcm_push,
                 "database_backend": getattr(settings, "ACTIVE_DATABASE_BACKEND", "default"),
                 "celery_eager_mode": getattr(settings, "CELERY_TASK_ALWAYS_EAGER", True),
-                "fcm_server_key_present": bool(getattr(settings, "FCM_SERVER_KEY", "")),
+                "fcm_project_configured": bool(getattr(settings, "FCM_PROJECT_ID", "")),
                 "updated_at": cfg.updated_at.isoformat(),
             }
         )
