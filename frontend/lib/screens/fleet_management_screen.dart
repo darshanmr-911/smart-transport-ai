@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/theme/app_theme.dart';
 import '../core/utils/formatters.dart';
 import '../core/widgets/animated_counter_text.dart';
 import '../core/widgets/bus_loading_widget.dart';
@@ -287,7 +288,11 @@ class _FleetSummaryGrid extends StatelessWidget {
                   color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, color: color, size: 20),
+                child: Icon(
+                  icon,
+                  color: AppTheme.accentText(theme, color),
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -299,7 +304,7 @@ class _FleetSummaryGrid extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: color,
+                        color: AppTheme.accentText(theme, color),
                       ),
                     ),
                     Text(
