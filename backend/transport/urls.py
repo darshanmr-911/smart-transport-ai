@@ -1,7 +1,15 @@
 """URL routing for Smart Transport AI REST API."""
 
 from django.urls import path
+from rest_framework_simplejwt.views import TokenRefreshView
 
+from .auth_views import (
+    CurrentUserProfileView,
+    DemoRolesDirectoryView,
+    JWTLoginView,
+    UserManagementDetailView,
+    UserManagementListCreateView,
+)
 from .views import (
     AIRecommendationsView,
     AutomaticAlertsView,
@@ -18,6 +26,14 @@ from .views import (
 )
 
 urlpatterns = [
+    # Authentication & RBAC User Management
+    path("auth/login/", JWTLoginView.as_view(), name="api-auth-login"),
+    path("auth/refresh/", TokenRefreshView.as_view(), name="api-auth-refresh"),
+    path("auth/me/", CurrentUserProfileView.as_view(), name="api-auth-me"),
+    path("auth/demo-roles/", DemoRolesDirectoryView.as_view(), name="api-auth-demo-roles"),
+    path("users/", UserManagementListCreateView.as_view(), name="api-users-list"),
+    path("users/<int:user_id>/", UserManagementDetailView.as_view(), name="api-users-detail"),
+    # Preserved Core v1 Endpoints
     path("dashboard/", DashboardSummaryView.as_view(), name="api-dashboard"),
     path("calendar/", DemandCalendarView.as_view(), name="api-calendar"),
     path("events/", EventsFestivalView.as_view(), name="api-events"),
