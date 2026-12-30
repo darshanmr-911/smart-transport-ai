@@ -189,6 +189,24 @@ class ApiService {
     throw ApiException(response.statusCode, _extractError(response, endpoint));
   }
 
+  Future<Map<String, dynamic>> deleteJson(
+    String endpoint, [
+    Map<String, String>? params,
+  ]) async {
+    final uri = _buildUri(endpoint, params);
+    final response = await _send(
+      endpoint,
+      () => http
+          .delete(uri, headers: _headers())
+          .timeout(const Duration(seconds: 25)),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.body.trim().isEmpty) return <String, dynamic>{};
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw ApiException(response.statusCode, _extractError(response, endpoint));
+  }
+
   // ===========================================================================
   // Authentication & RBAC Endpoints
   // ===========================================================================
@@ -616,4 +634,75 @@ class ApiService {
   Future<Map<String, dynamic>> updateSystemSettings(
     Map<String, dynamic> payload,
   ) => patchJson('/v2/settings/', payload);
+
+  // ===========================================================================
+  // 2027 Event-Based Real-Time Intelligence Endpoints
+  // ===========================================================================
+
+  Future<Map<String, dynamic>> fetchEventIntelligenceCalendar([
+    Map<String, String>? params,
+  ]) => getJson('/v2/event-intelligence/calendar/', params);
+
+  Future<Map<String, dynamic>> refreshEventIntelligenceFeed() =>
+      postJson('/v2/event-intelligence/refresh/', {});
+
+  Future<Map<String, dynamic>> createManualCalendarEvent(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/event-intelligence/manual-events/', payload);
+
+  Future<Map<String, dynamic>> updateManualCalendarEvent(
+    int eventId,
+    Map<String, dynamic> payload,
+  ) => patchJson('/v2/event-intelligence/manual-events/$eventId/', payload);
+
+  Future<Map<String, dynamic>> deleteManualCalendarEvent(
+    int eventId, {
+    bool confirm = true,
+  }) => deleteJson('/v2/event-intelligence/manual-events/$eventId/', {
+    'confirm': confirm ? 'true' : 'false',
+  });
+
+  Future<Map<String, dynamic>> fetchEventAnalysis(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/event-intelligence/analysis/', payload);
+
+  Future<Uint8List> downloadEventAnalysisReport({
+    String? series,
+    int? manualEventId,
+    required String depot,
+    required String format,
+    String? startDate,
+    String? endDate,
+    int minutes = 840,
+    int duration = 90,
+    int turnaround = 10,
+    int lead = 60,
+  }) async {
+    const endpoint = '/v2/event-intelligence/analysis/';
+    final params = <String, String>{
+      if (series != null && series.isNotEmpty) 'series': series,
+      if (manualEventId != null) 'manual_event_id': '$manualEventId',
+      'depot': depot,
+      if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+      if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+      'minutes': '$minutes',
+      'duration': '$duration',
+      'turnaround': '$turnaround',
+      'lead': '$lead',
+      'export': format,
+    };
+    final response = await _send(
+      endpoint,
+      () => http
+          .get(_buildUri(endpoint, params), headers: _headers())
+          .timeout(const Duration(seconds: 30)),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(
+        response.statusCode,
+        _extractError(response, endpoint),
+      );
+    }
+    return response.bodyBytes;
+  }
 }
