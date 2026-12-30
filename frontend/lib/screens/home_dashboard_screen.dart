@@ -170,14 +170,19 @@ class HomeDashboardScreen extends StatefulWidget {
       badgeExtractor: (kpis) =>
           '${AppFormatters.compact(kpis['predicted_monthly_passengers'] as num?)} pax',
     ),
-    DashboardModuleItem(
+    const DashboardModuleItem(
+      title: 'Upcoming Events',
+      subtitle: 'Scheduled dates and planning references',
+      icon: Icons.event_available_rounded,
+      accentColor: Color(0xFF00695C),
+      routeName: '/upcoming-events',
+    ),
+    const DashboardModuleItem(
       title: 'Events & Festivals',
       subtitle: 'Workbook calendar and simulations',
       icon: Icons.festival_rounded,
-      accentColor: const Color(0xFFAD1457),
+      accentColor: Color(0xFFAD1457),
       routeName: '/events',
-      badgeExtractor: (kpis) =>
-          '${kpis['upcoming_events_count'] ?? '—'} events',
     ),
     DashboardModuleItem(
       title: 'Route Analytics',
@@ -318,6 +323,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
       '/calendar',
       '/routes',
       '/events',
+      '/upcoming-events',
     };
     return items.where((item) => allowed.contains(item.routeName)).toList();
   }
