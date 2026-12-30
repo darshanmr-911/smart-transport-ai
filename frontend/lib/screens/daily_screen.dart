@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'dart:async';
 import 'dart:math';
 
@@ -236,10 +238,12 @@ class _DailyScreenState extends State<DailyScreen> {
     final provider = context.watch<TransportProvider>();
     final current = data['current'] ?? {}, active = data['active'];
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Daily demand'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             onPressed: () => refresh(),
             icon: const Icon(Icons.refresh),
           ),
@@ -350,8 +354,9 @@ class _DailyScreenState extends State<DailyScreen> {
                               const DataCell(Text('Validation')),
                               DataCell(
                                 Text(
-                                  (entry.value['mae'] as num?)
-                                          ?.toStringAsFixed(2) ??
+                                  (entry.value['mae'] as num?)?.toStringAsFixed(
+                                        2,
+                                      ) ??
                                       '—',
                                 ),
                               ),
@@ -371,8 +376,9 @@ class _DailyScreenState extends State<DailyScreen> {
                               ),
                               DataCell(
                                 Text(
-                                  (entry.value['r2'] as num?)
-                                          ?.toStringAsFixed(4) ??
+                                  (entry.value['r2'] as num?)?.toStringAsFixed(
+                                        4,
+                                      ) ??
                                       '—',
                                 ),
                               ),
