@@ -1,3 +1,4 @@
+import 'package:smart_transport_ai/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -65,6 +66,65 @@ class _Admin extends TransportProvider {
 }
 
 void main() {
+  testWidgets('Navigate all dashboard modules', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(
+      const SmartTransportApp(
+        autoFetchOnInit: false,
+        splashDuration: Duration(milliseconds: 10),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 1));
+    for (final name in [
+      "Live Demand Map",
+      "Passenger Demand Prediction",
+      "High-Demand Routes",
+      "Low-Demand Routes",
+      "Bus Allocation Engine",
+      "Transfer Approvals",
+      "Bus Reallocation",
+      "Simulation Dashboard",
+      "Crowd Monitoring",
+      "Notification Center",
+      "Depot Management",
+      "Route Management",
+      "Event Management",
+      "Allocation History",
+      "Dataset Import",
+      "Settings",
+      "Demand Calendar",
+      "Upcoming Events",
+      "Events & Festivals",
+      "Route Analytics",
+      "Fleet Management",
+      "AI Recommendations",
+      "Live Occupancy",
+      "Alerts",
+      "Reports",
+    ]) {
+      final f = find.text(name).first;
+      await tester.ensureVisible(f);
+      await tester.pump();
+      await tester.tap(f);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      if (name == 'Upcoming Events') {
+        await tester.tap(find.byTooltip('More actions'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Filters'));
+        await tester.pumpAndSettle();
+        expect(find.text('Plan Year'), findsOneWidget);
+      }
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+  });
+
   for (final screen in const [
     LiveOccupancyScreen(),
     DemandPredictionScreen(),
@@ -133,6 +193,13 @@ void main() {
           1,
         );
         expect(find.text('Overloaded'), findsWidgets);
+        expect(find.text('Depot Scope'), findsOneWidget);
+        final filter = find.widgetWithText(ChoiceChip, 'Overloaded');
+        await tester.ensureVisible(filter);
+        await tester.pump();
+        await tester.tap(filter);
+        await tester.pump();
+        expect(tester.widget<ChoiceChip>(filter).selected, isTrue);
       }
       if (screen is DemandPredictionScreen) {
         final slot = find.text('Evening Peak');
