@@ -106,7 +106,7 @@ class _SplashLoadingScreenState extends State<SplashLoadingScreen>
                 ),
                 child: SafeArea(
                   child: Center(
-                    child: Padding(
+                    child: SingleChildScrollView(
                       padding: const EdgeInsets.all(24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -170,8 +170,8 @@ class _SplashLoadingScreenState extends State<SplashLoadingScreen>
                                           .withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(24),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
                                 children: [
                                   Icon(
                                     Icons.route_rounded,
