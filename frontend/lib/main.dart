@@ -16,6 +16,7 @@ import 'screens/demand_prediction_screen.dart';
 import 'screens/depot_management_screen.dart';
 import 'screens/event_management_screen.dart';
 import 'screens/events_festivals_screen.dart';
+import 'screens/upcoming_events_screen.dart';
 import 'screens/fleet_management_screen.dart';
 import 'screens/home_dashboard_screen.dart';
 import 'screens/live_demand_map_screen.dart';
@@ -83,6 +84,8 @@ class _SmartTransportAppState extends State<SmartTransportApp> {
         return const RouteAnalyticsScreen();
       case '/event-management':
         return const EventManagementScreen();
+      case '/upcoming-events':
+        return const UpcomingEventsScreen();
       case '/events':
         return const EventsFestivalsScreen();
       case '/crowd-monitoring':
