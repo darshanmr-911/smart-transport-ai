@@ -238,7 +238,8 @@ def _parse_clean_int(val: Any) -> int | None:
     if s == "" or s.lower() in ("nan", "none", "null", "-"):
         return None
     try:
-        return int(round(float(s)))
+        number = float(s)
+        return int(number) if number.is_integer() and abs(number) <= 2147483647 else None
     except ValueError:
         return None
 
@@ -381,7 +382,17 @@ def import_transport_dataset(
 
     selected_sheet = ""
     if ext in ("xlsx", "xls"):
+        if ext == "xlsx":
+            from zipfile import ZipFile, BadZipFile
+            try:
+                with ZipFile(BytesIO(raw_bytes)) as archive:
+                    if sum(i.file_size for i in archive.infolist()) > 120_000_000:
+                        raise ValueError("Expanded workbook exceeds 120 MB")
+            except BadZipFile as exc:
+                raise ValueError("Malformed workbook") from exc
         xls = pd.ExcelFile(BytesIO(raw_bytes))
+        if sheet_name and sheet_name not in xls.sheet_names:
+            raise ValueError("Worksheet not found")
         if sheet_name and sheet_name in xls.sheet_names:
             selected_sheet = sheet_name
         elif "Master_Data" in xls.sheet_names:
@@ -404,12 +415,12 @@ def import_transport_dataset(
     actual_count = 0
     synthetic_count = 0
 
-    seen_in_file: set[tuple[str, str, str, str]] = set()
-    existing_keys: set[tuple[str, int, int, str]] = set()
+    known = {}
     if skip_existing_duplicates:
-        existing_keys = set(
-            PassengerRecord.objects.values_list("depot", "year", "month_no", "scch_no")
-        )
+        for depot, year, month, code, free, paid, total in PassengerRecord.objects.values_list(
+            "depot", "year", "month_no", "scch_no", "shakthi", "non_shakthi", "total"
+        ):
+            known[depot.casefold(), year, month, code.casefold()] = (free, paid, total)
 
     parsed_rows: list[dict[str, Any]] = []
 
@@ -477,46 +488,24 @@ def import_transport_dataset(
         non_shakthi = _parse_clean_int(raw_nsh)
         total = _parse_clean_int(raw_tot)
 
-        # Reject explicitly negative counts
-        if any(v is not None and v < 0 for v in (shakthi, non_shakthi, total)):
+        counts = (shakthi, non_shakthi, total)
+        malformed = any(value is None and _clean_text(raw).lower() not in ("", "-", "none", "null", "nan")
+                        for value, raw in zip(counts, (raw_sh, raw_nsh, raw_tot)))
+        if malformed or counts.count(None) > 1:
             invalid_rejected += 1
-            if len(warnings) < 50:
-                warnings.append(f"Row {idx}: Negative passenger count rejected.")
+            warnings.append(f"Row {idx}: Provide at least two valid passenger counts.")
             continue
-
-        if shakthi is None and non_shakthi is None and total is None:
-            invalid_rejected += 1
-            if len(warnings) < 50:
-                warnings.append(f"Row {idx}: All passenger count fields are missing or non-numeric.")
-            continue
-
-        if total is None and shakthi is not None and non_shakthi is not None:
+        if total is None:
             total = shakthi + non_shakthi
-            missing_cleaned += 1
-        elif non_shakthi is None and total is not None and shakthi is not None:
-            if shakthi > total:
-                total = shakthi
-            non_shakthi = total - shakthi
-            missing_cleaned += 1
-        elif shakthi is None and total is not None and non_shakthi is not None:
-            if non_shakthi > total:
-                total = non_shakthi
+        elif shakthi is None:
             shakthi = total - non_shakthi
-            missing_cleaned += 1
-        elif total is not None and shakthi is None and non_shakthi is None:
-            shakthi = int(round(total * 0.64))
+        elif non_shakthi is None:
             non_shakthi = total - shakthi
-            missing_cleaned += 2
-        elif shakthi is not None and non_shakthi is None and total is None:
-            non_shakthi = int(round(shakthi * 0.55))
-            total = shakthi + non_shakthi
-            missing_cleaned += 2
-        elif non_shakthi is not None and shakthi is None and total is None:
-            shakthi = int(round(non_shakthi * 1.6))
-            total = shakthi + non_shakthi
-            missing_cleaned += 2
-
-        assert shakthi is not None and non_shakthi is not None and total is not None
+        if min(total, shakthi, non_shakthi) < 0 or total != shakthi + non_shakthi or total > 2147483647:
+            invalid_rejected += 1
+            warnings.append(f"Row {idx}: Negative or inconsistent passenger counts.")
+            continue
+        missing_cleaned += counts.count(None)
 
         service_type = (
             _clean_text(row.get(col_map["service_type"])) if "service_type" in col_map else ""
@@ -544,21 +533,21 @@ def import_transport_dataset(
         )
         v1_dtype, prov_choice = classify_provenance(raw_dtype)
 
-        # Duplicate checks
-        file_key = (
-            depot_val.lower(),
-            period_date_val.isoformat(),
-            scch_no.lower(),
-            route_str.lower(),
-        )
-        if file_key in seen_in_file:
-            duplicates_skipped += 1
+        key = (depot_val.casefold(), year_val, month_no_val, scch_no.casefold())
+        values = (shakthi, non_shakthi, total)
+        if key in known:
+            if known[key] == values:
+                duplicates_skipped += 1
+            else:
+                invalid_rejected += 1
+                warnings.append(f"Row {idx}: Conflicting schedule month. Confirm correction before replacement.")
             continue
-        seen_in_file.add(file_key)
-
-        if skip_existing_duplicates and (depot_val, year_val, month_no_val, scch_no) in existing_keys:
-            duplicates_skipped += 1
-            continue
+        known[key] = values
+        if prov_choice == DataProvenanceChoices.ACTUAL_HISTORICAL:
+            # Keep the source label for legacy readers, without certifying it as official.
+            prov_choice = DataProvenanceChoices.MANUAL_REPORT
+            if "data_type" not in col_map or not raw_dtype:
+                v1_dtype = "Unverified"
 
         if prov_choice == DataProvenanceChoices.SYNTHETIC_DATASET:
             synthetic_count += 1
