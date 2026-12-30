@@ -512,18 +512,24 @@ class _DepotFleetDetailCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Text(
-                  '${depotData['depot']} Depot (${depotData['month_label']})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    '${depotData['depot']} Depot (${depotData['month_label']})',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-                const Spacer(),
-                StatusBadge(label: capStatus),
-              ],
+                  StatusBadge(label: capStatus),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(

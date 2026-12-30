@@ -113,12 +113,16 @@ class _StatusBadgeState extends State<StatusBadge>
               ),
               const SizedBox(width: 5),
             ],
-            Text(
-              widget.label,
-              style: TextStyle(
-                color: color,
-                fontSize: widget.compact ? 11 : 12,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: widget.compact ? 11 : 12,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
