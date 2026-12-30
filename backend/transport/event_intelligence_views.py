@@ -12,6 +12,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .annual_calendar import import_annual_calendar_workbook, update_canonical_event
 from .event_intelligence import (
     build_analysis_report_dataset,
     build_event_analysis_and_prediction,
@@ -21,7 +22,7 @@ from .event_intelligence import (
     sync_external_event_sources,
     update_manual_event,
 )
-from .models import ManagedCalendarEvent
+from .models import AnnualCalendarImport, CanonicalCalendarEvent, ManagedCalendarEvent
 from .permissions import IsAuthenticatedRole, IsManagerOrAdmin, IsSuperAdmin
 from .reports import generate_excel_bytes, generate_pdf_bytes
 
@@ -174,11 +175,14 @@ class EventAnalysisPredictionView(APIView):
 
     def _handle(self, params, *, export_fmt: str | None = None):
         series = (params.get("series") or "").strip() or None
+        canonical_id_raw = params.get("canonical_event_id")
+        canonical_event_id = int(canonical_id_raw) if canonical_id_raw else None
         manual_id_raw = params.get("manual_event_id")
         manual_event_id = int(manual_id_raw) if manual_id_raw else None
         depot = str(params.get("depot") or "HRH")
         analysis = build_event_analysis_and_prediction(
             series=series,
+            canonical_event_id=canonical_event_id,
             manual_event_id=manual_event_id,
             depot=depot,
             start_date=params.get("start_date") or params.get("start"),
@@ -213,15 +217,95 @@ class EventAnalysisPredictionView(APIView):
     def get(self, request):
         try:
             return self._handle(request.query_params, export_fmt=request.query_params.get("export"))
-        except ManagedCalendarEvent.DoesNotExist:
-            return Response({"detail": "Manual event not found."}, status=status.HTTP_404_NOT_FOUND)
+        except (ManagedCalendarEvent.DoesNotExist, CanonicalCalendarEvent.DoesNotExist):
+            return Response({"detail": "Event not found."}, status=status.HTTP_404_NOT_FOUND)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
     def post(self, request):
         try:
             return self._handle(request.data, export_fmt=request.data.get("export"))
-        except ManagedCalendarEvent.DoesNotExist:
-            return Response({"detail": "Manual event not found."}, status=status.HTTP_404_NOT_FOUND)
+        except (ManagedCalendarEvent.DoesNotExist, CanonicalCalendarEvent.DoesNotExist):
+            return Response({"detail": "Event not found."}, status=status.HTTP_404_NOT_FOUND)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class AnnualCalendarImportView(APIView):
+    """List past annual calendar imports & discrepancies or idempotently import an .xlsx workbook."""
+
+    permission_classes = [IsAuthenticatedRole]
+
+    def get(self, request):
+        imports = [
+            {
+                "id": imp.id,
+                "file_name": imp.file_name,
+                "file_sha256": imp.file_sha256[:16],
+                "worksheets": imp.worksheets_json,
+                "monthly_entries_count": imp.monthly_entries_count,
+                "extracted_events_count": imp.extracted_events_count,
+                "unique_events_count": imp.unique_events_count,
+                "duplicates_resolved_count": imp.duplicates_resolved_count,
+                "discrepancies": imp.discrepancies_json or [],
+                "imported_by": imp.imported_by,
+                "imported_at": imp.imported_at.isoformat(),
+            }
+            for imp in AnnualCalendarImport.objects.all()[:10]
+        ]
+        return Response({"count": len(imports), "imports": imports})
+
+    def post(self, request):
+        if not IsManagerOrAdmin().has_permission(request, self):
+            return Response(
+                {"detail": "Manager or Administrator permission required."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response(
+                {"detail": "Upload an Excel workbook (.xlsx) as multipart field 'file'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not upload.name.lower().endswith(".xlsx"):
+            return Response(
+                {"detail": "Only .xlsx workbooks are supported."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if upload.size > 16 * 1024 * 1024:
+            return Response(
+                {"detail": "Workbook exceeds maximum size (16 MB)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            target_year = int(request.data.get("target_year", 2027))
+            result = import_annual_calendar_workbook(
+                upload.read(),
+                file_name=upload.name,
+                actor_username=getattr(request.user, "username", "admin"),
+                target_year=target_year,
+            )
+            return Response(result, status=status.HTTP_201_CREATED)
+        except Exception as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CanonicalEventDetailView(APIView):
+    """Update, confirm with official evidence, archive, or restore a canonical calendar event."""
+
+    permission_classes = [IsManagerOrAdmin]
+
+    def patch(self, request, event_id: int):
+        get_object_or_404(CanonicalCalendarEvent, id=event_id)
+        try:
+            updated = update_canonical_event(
+                event_id,
+                dict(request.data),
+                actor_username=getattr(request.user, "username", "admin"),
+            )
+            return Response(updated)
+        except ValidationError as exc:
+            msg = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
+            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
