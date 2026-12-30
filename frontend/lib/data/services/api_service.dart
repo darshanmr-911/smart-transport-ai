@@ -666,8 +666,43 @@ class ApiService {
     Map<String, dynamic> payload,
   ) => postJson('/v2/event-intelligence/analysis/', payload);
 
+  Future<Map<String, dynamic>> fetchAnnualCalendarImports() =>
+      getJson('/v2/event-intelligence/import-calendar/');
+
+  Future<Map<String, dynamic>> uploadAnnualCalendarWorkbook(
+    String name,
+    Uint8List bytes, {
+    int targetYear = 2027,
+  }) async {
+    const endpoint = '/v2/event-intelligence/import-calendar/';
+    final response = await _send(endpoint, () async {
+      final request = http.MultipartRequest('POST', _buildUri(endpoint))
+        ..headers.addAll(_headers())
+        ..fields['target_year'] = '$targetYear'
+        ..files.add(
+          http.MultipartFile.fromBytes('file', bytes, filename: name),
+        );
+      return http.Response.fromStream(
+        await request.send().timeout(const Duration(minutes: 2)),
+      );
+    });
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        response.statusCode,
+        _extractError(response, endpoint),
+      );
+    }
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateCanonicalCalendarEvent(
+    int eventId,
+    Map<String, dynamic> payload,
+  ) => patchJson('/v2/event-intelligence/canonical-events/$eventId/', payload);
+
   Future<Uint8List> downloadEventAnalysisReport({
     String? series,
+    int? canonicalEventId,
     int? manualEventId,
     required String depot,
     required String format,
@@ -681,6 +716,7 @@ class ApiService {
     const endpoint = '/v2/event-intelligence/analysis/';
     final params = <String, String>{
       if (series != null && series.isNotEmpty) 'series': series,
+      if (canonicalEventId != null) 'canonical_event_id': '$canonicalEventId',
       if (manualEventId != null) 'manual_event_id': '$manualEventId',
       'depot': depot,
       if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
