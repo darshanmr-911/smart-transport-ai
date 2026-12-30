@@ -609,11 +609,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         final connState = provider.isLoadingDashboard
                             ? 'UPDATING'
                             : (provider.dashboardError != null &&
-                                    dashboard == null
-                                ? 'DISCONNECTED'
-                                : (provider.dashboardError != null
-                                    ? 'STALE_DATA'
-                                    : 'SIMULATION_MODE'));
+                                      dashboard == null
+                                  ? 'DISCONNECTED'
+                                  : (provider.dashboardError != null
+                                        ? 'STALE_DATA'
+                                        : 'SIMULATION_MODE'));
                         return CompactDataStatusBar(
                           connectionState: connState,
                           provenanceTags: const [
@@ -624,7 +624,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           dashboardRefreshedAt: _lastRefreshedAt,
                           sourceObservationPeriod:
                               dashboard?['month_label'] as String?,
-                          staleWarning: provider.dashboardError != null &&
+                          staleWarning:
+                              provider.dashboardError != null &&
                               dashboard != null,
                           onRefresh: provider.isLoadingDashboard
                               ? null
@@ -665,8 +666,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         Expanded(
                           child: Text(
                             'AI Transit Intelligence Modules',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 16.5,
                               fontWeight: FontWeight.w800,
@@ -684,55 +683,59 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     const SizedBox(height: 12),
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        final isWide = constraints.maxWidth > 760;
-                        final aspectRatio = isWide ? 2.45 : (constraints.maxWidth < 380 ? 1.0 : 1.15);
-                        return GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: modules.length,
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                mainAxisSpacing: 12,
-                                crossAxisSpacing: 12,
-                                childAspectRatio: aspectRatio,
-                              ),
-                          itemBuilder: (context, index) {
-                            final item = modules[index];
-                            final chipText = kpis.isNotEmpty
-                                ? item.badgeExtractor?.call(kpis)
-                                : null;
+                        final cols =
+                            constraints.maxWidth >=
+                                MediaQuery.textScalerOf(context).scale(420)
+                            ? 2
+                            : 1;
+                        return Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: List.generate(modules.length, (index) {
+                            Widget buildTile() {
+                              final item = modules[index];
+                              final chipText = kpis.isNotEmpty
+                                  ? item.badgeExtractor?.call(kpis)
+                                  : null;
 
-                            final start = (index * 0.075).clamp(0.0, 0.65);
-                            final end = (start + 0.40).clamp(0.0, 1.0);
-                            final curvedAnim = CurvedAnimation(
-                              parent: _staggerController,
-                              curve: Interval(
-                                start,
-                                end,
-                                curve: Curves.easeOutCubic,
-                              ),
-                            );
+                              final start = (index * 0.075).clamp(0.0, 0.65);
+                              final end = (start + 0.40).clamp(0.0, 1.0);
+                              final curvedAnim = CurvedAnimation(
+                                parent: _staggerController,
+                                curve: Interval(
+                                  start,
+                                  end,
+                                  curve: Curves.easeOutCubic,
+                                ),
+                              );
 
-                            return AnimatedBuilder(
-                              animation: curvedAnim,
-                              builder: (context, child) {
-                                final v = curvedAnim.value;
-                                return Opacity(
-                                  opacity: v,
-                                  child: Transform.translate(
-                                    offset: Offset(0, 22 * (1 - v)),
-                                    child: child,
-                                  ),
-                                );
-                              },
-                              child: _ModuleGridCard(
-                                item: item,
-                                chipText: chipText,
-                                onTap: () => _navigateToModule(context, item),
-                              ),
+                              return AnimatedBuilder(
+                                animation: curvedAnim,
+                                builder: (context, child) {
+                                  final v = curvedAnim.value;
+                                  return Opacity(
+                                    opacity: v,
+                                    child: Transform.translate(
+                                      offset: Offset(0, 22 * (1 - v)),
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                                child: _ModuleGridCard(
+                                  item: item,
+                                  chipText: chipText,
+                                  onTap: () => _navigateToModule(context, item),
+                                ),
+                              );
+                            }
+
+                            return SizedBox(
+                              width:
+                                  (constraints.maxWidth - 12 * (cols - 1)) /
+                                  cols,
+                              child: buildTile(),
                             );
-                          },
+                          }),
                         );
                       },
                     ),
@@ -742,8 +745,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         Expanded(
                           child: Text(
                             'Dynamic Fleet Allocation, Reallocation & Simulation Suite',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 16.5,
                               fontWeight: FontWeight.w800,
@@ -763,26 +764,32 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     const SizedBox(height: 12),
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        final isWide = constraints.maxWidth > 760;
-                        final aspectRatio = isWide ? 2.45 : (constraints.maxWidth < 380 ? 1.0 : 1.15);
-                        return GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: dynamicModules.length,
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                mainAxisSpacing: 12,
-                                crossAxisSpacing: 12,
-                                childAspectRatio: aspectRatio,
-                              ),
-                          itemBuilder: (context, index) {
-                            final item = dynamicModules[index];
-                            return _ModuleGridCard(
-                              item: item,
-                              onTap: () => _navigateToModule(context, item),
+                        final cols =
+                            constraints.maxWidth >=
+                                MediaQuery.textScalerOf(context).scale(420)
+                            ? 2
+                            : 1;
+                        return Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: List.generate(dynamicModules.length, (
+                            index,
+                          ) {
+                            Widget buildTile() {
+                              final item = dynamicModules[index];
+                              return _ModuleGridCard(
+                                item: item,
+                                onTap: () => _navigateToModule(context, item),
+                              );
+                            }
+
+                            return SizedBox(
+                              width:
+                                  (constraints.maxWidth - 12 * (cols - 1)) /
+                                  cols,
+                              child: buildTile(),
                             );
-                          },
+                          }),
                         );
                       },
                     ),
@@ -1268,8 +1275,7 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                           ),
                           child: Text(
                             widget.chipText!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
@@ -1283,6 +1289,7 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                       ),
                   ],
                 ),
+                const SizedBox(height: 10),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1291,8 +1298,7 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                         Expanded(
                           child: Text(
                             item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w800,
@@ -1313,8 +1319,7 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                     const SizedBox(height: 3),
                     Text(
                       item.subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+
                       style: TextStyle(
                         fontSize: 11.5,
                         color: theme.colorScheme.onSurfaceVariant,
