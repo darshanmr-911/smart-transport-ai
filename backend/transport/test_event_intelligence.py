@@ -147,6 +147,30 @@ class EventIntelligenceTests(TestCase):
         self.assertEqual(cal["counts"]["confirmed_upcoming"], 0)
         self.assertEqual(cal["ksrtc_unavailable_message"], LIVE_KSRTC_UNAVAILABLE_MESSAGE)
         self.assertEqual(len(cal["provenance_definitions"]), 8)
+        self.assertIn("timestamps", cal)
+        for ts_key in (
+            "historical_observation_period",
+            "dataset_imported_at",
+            "model_trained_at",
+            "last_event_verified_at",
+            "last_external_sync_at",
+            "ui_refreshed_at",
+        ):
+            self.assertIn(ts_key, cal["timestamps"])
+        conn_st = cal["connection_status"]
+        self.assertEqual(conn_st["connection_status"], "LOCAL_AVAILABLE")
+        self.assertTrue(conn_st["local_database_available"])
+        self.assertTrue(conn_st["imported_workbook_available"])
+        self.assertTrue(conn_st["backend_api_connected"])
+        self.assertFalse(conn_st["external_verification_available"])
+        self.assertFalse(conn_st["live_ksrtc_connected"])
+        self.assertFalse(conn_st["stale_warning"])
+        self.assertEqual(
+            conn_st["message"],
+            "Event calendar available — external verification unavailable.",
+        )
+        self.assertNotIn("EVENT_FEED_JSON_URL", conn_st["message"])
+        self.assertIn("EVENT_FEED_JSON_URL", conn_st["technical_detail"])
 
         est_by_name = {e["name"]: e for e in cal["ai_estimated"]}
         # Fixed-date recurring
@@ -324,7 +348,21 @@ class EventIntelligenceTests(TestCase):
             self.assertEqual(st["connection_status"], "STALE_DATA")
             self.assertTrue(st["stale_warning"])
 
-        # 5. Celery task runs cleanly
+        # 5. Celery task runs cleanly (local workbook events exist -> LOCAL_AVAILABLE, not stale)
         with patch.dict("os.environ", {"EVENT_FEED_JSON_URL": ""}):
             out = sync_external_event_feed_task()
             self.assertEqual(out["connection_status"], "DATA_UNAVAILABLE")
+            st_local = get_feed_status()
+            self.assertEqual(st_local["connection_status"], "LOCAL_AVAILABLE")
+            self.assertFalse(st_local["stale_warning"])
+            self.assertTrue(st_local["local_database_available"])
+            self.assertFalse(st_local["external_verification_available"])
+
+        # 6. When no local events exist and external feed is unconfigured -> DATA_UNAVAILABLE, still not stale
+        WorkbookEvent.objects.all().delete()
+        ManagedCalendarEvent.objects.all().delete()
+        with patch.dict("os.environ", {"EVENT_FEED_JSON_URL": ""}):
+            st_empty = get_feed_status()
+            self.assertEqual(st_empty["connection_status"], "DATA_UNAVAILABLE")
+            self.assertFalse(st_empty["local_database_available"])
+            self.assertFalse(st_empty["stale_warning"])
