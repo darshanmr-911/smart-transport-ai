@@ -1480,3 +1480,35 @@ class SystemOptimizationSetting(models.Model):
             f"Optimization Settings (Cap={self.bus_default_capacity}, "
             f"Drop={self.demand_drop_threshold_pct}%, Cooldown={self.transfer_cooldown_mins}m)"
         )
+
+
+class WorkbookEvent(models.Model):
+    """Immutable source row and linked synthetic evidence, scoped to a workbook."""
+    dataset = models.CharField(max_length=64, db_index=True)
+    source_id = models.CharField(max_length=128)
+    series = models.CharField(max_length=64, db_index=True)
+    evidence = models.JSONField()
+    imported_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["dataset", "source_id"], name="unique_workbook_event")]
+
+
+class EventReview(models.Model):
+    """Append-only occurrence decisions. Dates refer to the verified scope only."""
+    series = models.CharField(max_length=64)
+    year = models.PositiveSmallIntegerField()
+    revision = models.PositiveIntegerField()
+    verification = models.CharField(max_length=32)
+    start = models.DateField(null=True)
+    end = models.DateField(null=True)
+    source = models.CharField(max_length=300)
+    url = models.URLField(max_length=1000)
+    reviewer = models.CharField(max_length=150)
+    checked = models.DateTimeField(auto_now_add=True)
+    dataset = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["series", "year", "revision"], name="unique_event_review")]
