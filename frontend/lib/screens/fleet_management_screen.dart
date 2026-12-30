@@ -341,26 +341,25 @@ class _FleetVsDemandChartCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            const Text(
+              'Fleet Capacity vs AI-Predicted Required Peak Buses',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            const Wrap(
+              spacing: 12,
+              runSpacing: 6,
               children: [
-                const Expanded(
-                  child: Text(
-                    'Fleet Capacity vs AI-Predicted Required Peak Buses',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                  ),
-                ),
                 _ChartLegendDot(
-                  color: const Color(0xFF2E7D32),
+                  color: Color(0xFF2E7D32),
                   label: 'Operating',
                 ),
-                const SizedBox(width: 10),
                 _ChartLegendDot(
-                  color: const Color(0xFF00897B),
+                  color: Color(0xFF00897B),
                   label: 'Deployable',
                 ),
-                const SizedBox(width: 10),
                 _ChartLegendDot(
-                  color: const Color(0xFFC62828),
+                  color: Color(0xFFC62828),
                   label: 'AI Required',
                 ),
               ],
@@ -527,7 +526,10 @@ class _DepotFleetDetailCard extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  StatusBadge(label: capStatus),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: StatusBadge(label: capStatus),
+                  ),
                 ],
               ),
             ),
