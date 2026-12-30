@@ -700,6 +700,10 @@ class ApiService {
     Map<String, dynamic> payload,
   ) => patchJson('/v2/event-intelligence/canonical-events/$eventId/', payload);
 
+  Future<Map<String, dynamic>> proposeEventTransfer(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/event-intelligence/propose-transfer/', payload);
+
   Future<Uint8List> downloadEventAnalysisReport({
     String? series,
     int? canonicalEventId,
