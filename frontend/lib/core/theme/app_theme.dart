@@ -66,20 +66,31 @@ class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: Colors.white,
+        color: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return const Color(0xFFE2E8F0);
+          }
+          if (states.contains(WidgetState.selected)) {
+            return ksrtcRed;
+          }
+          return const Color(0xFFF1F5F9);
+        }),
+        backgroundColor: const Color(0xFFF1F5F9),
+        disabledColor: const Color(0xFFE2E8F0),
         selectedColor: ksrtcRed,
         secondarySelectedColor: ksrtcRed,
         checkmarkColor: Colors.white,
-        side: const BorderSide(color: borderColor),
+        side: WidgetStateBorderSide.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const BorderSide(color: ksrtcRed);
+          }
+          return const BorderSide(color: Color(0xFFD5DDE5));
+        }),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: WidgetStateTextStyle.resolveWith(
-          (states) => TextStyle(
-            color: states.contains(WidgetState.selected)
-                ? Colors.white
-                : const Color(0xFF1F2937),
-            fontWeight: FontWeight.w600,
-            fontSize: 12.5,
-          ),
+        labelStyle: const TextStyle(
+          color: Color(0xFF1E293B),
+          fontWeight: FontWeight.w600,
+          fontSize: 12.5,
         ),
         secondaryLabelStyle: const TextStyle(
           color: Colors.white,
@@ -193,20 +204,31 @@ class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: surface,
+        color: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return const Color(0xFF222A32);
+          }
+          if (states.contains(WidgetState.selected)) {
+            return ksrtcRed;
+          }
+          return const Color(0xFF29313A);
+        }),
+        backgroundColor: const Color(0xFF29313A),
+        disabledColor: const Color(0xFF222A32),
         selectedColor: ksrtcRed,
         secondarySelectedColor: ksrtcRed,
         checkmarkColor: Colors.white,
-        side: const BorderSide(color: border),
+        side: WidgetStateBorderSide.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const BorderSide(color: ksrtcRed);
+          }
+          return const BorderSide(color: Color(0xFF45515E));
+        }),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: WidgetStateTextStyle.resolveWith(
-          (states) => TextStyle(
-            color: states.contains(WidgetState.selected)
-                ? Colors.white
-                : const Color(0xFFE2E8F0),
-            fontWeight: FontWeight.w600,
-            fontSize: 12.5,
-          ),
+        labelStyle: const TextStyle(
+          color: Color(0xFFF1F5F9),
+          fontWeight: FontWeight.w600,
+          fontSize: 12.5,
         ),
         secondaryLabelStyle: const TextStyle(
           color: Colors.white,
@@ -262,6 +284,41 @@ class AppTheme {
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: Color(0xFFFF6B62),
       ),
+    );
+  }
+
+  static Color chipBackground(ThemeData theme, {required bool selected}) {
+    if (selected) return ksrtcRed;
+    return theme.brightness == Brightness.dark
+        ? const Color(0xFF29313A)
+        : const Color(0xFFF1F5F9);
+  }
+
+  static Color chipForeground(ThemeData theme, {required bool selected}) {
+    if (selected) return Colors.white;
+    return theme.brightness == Brightness.dark
+        ? const Color(0xFFF1F5F9)
+        : const Color(0xFF1E293B);
+  }
+
+  static BorderSide chipBorder(ThemeData theme, {required bool selected}) {
+    if (selected) return const BorderSide(color: ksrtcRed);
+    return BorderSide(
+      color: theme.brightness == Brightness.dark
+          ? const Color(0xFF45515E)
+          : const Color(0xFFD5DDE5),
+    );
+  }
+
+  static TextStyle chipLabelStyle(
+    ThemeData theme, {
+    required bool selected,
+    double fontSize = 12.5,
+  }) {
+    return TextStyle(
+      color: chipForeground(theme, selected: selected),
+      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+      fontSize: fontSize,
     );
   }
 
