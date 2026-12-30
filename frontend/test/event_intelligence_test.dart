@@ -49,64 +49,88 @@ class _StubEventApi extends ApiService {
         'routes': ['101'],
       },
       'confirmed_upcoming': const <Map<String, dynamic>>[],
+      'annual_calendar_summary': {
+        'monthly_entries_count': 48,
+        'extracted_events_count': 144,
+        'unique_events_count': 49,
+        'discrepancies': [
+          {
+            'worksheet': 'Ramanagara',
+            'row_number': 29,
+            'raw_value': 'datetime(2026, 9, 25) [fmt: d-mmm]',
+          },
+        ],
+      },
       'ai_estimated': [
         {
-          'record_kind': 'workbook_estimated',
-          'series': 'series-rajyotsava',
+          'record_kind': 'canonical_event',
+          'id': 11,
+          'slug': 'kannada-rajyotsava',
           'name': 'Kannada Rajyotsava',
-          'event_type': 'National',
+          'event_type': 'Fixed-Date Observance',
           'location_name': 'Ramanagara & Harohalli',
-          'depots': ['RMN', 'HRH'],
+          'depots': ['HRH', 'RMN'],
           'start_date': '2027-11-01',
           'end_date': '2027-11-01',
           'estimated_start': '2027-11-01',
           'estimated_end': '2027-11-01',
+          'estimated_period_label': 'November 2027',
+          'month_names_observed': ['November'],
+          'years_observed': [2025, 2026],
           'chronological_status': 'Upcoming',
           'days_remaining': 306,
+          'verification_status': 'ESTIMATED',
           'estimation_status': 'AI-Estimated',
-          'historical_dates': ['2025-11-01', '2026-11-01'],
           'estimation_methodology': 'Fixed Gregorian calendar date.',
           'estimation_limitations': 'Not officially confirmed for 2027 yet.',
         },
+      ],
+      'awaiting_announcement': [
         {
-          'record_kind': 'workbook_estimated',
-          'series': 'series-single-year',
-          'name': 'Krishna Janmashtami',
-          'event_type': 'Festival',
+          'record_kind': 'canonical_event',
+          'id': 12,
+          'slug': 'onam',
+          'name': 'Onam',
+          'event_type': 'Regional Celebration',
           'location_name': 'Harohalli',
           'depots': ['HRH'],
           'start_date': null,
           'end_date': null,
           'estimated_start': null,
           'estimated_end': null,
-          'chronological_status': 'Unknown',
-          'estimation_status': 'Awaiting Announcement',
-          'historical_dates': ['2026-09-04'],
+          'estimated_period_label': 'Awaiting Official Announcement',
+          'month_names_observed': ['September'],
+          'years_observed': [2025],
+          'chronological_status': 'Unscheduled',
+          'verification_status': 'AWAITING_ANNOUNCEMENT',
+          'estimation_status': 'Awaiting Official Announcement',
           'estimation_methodology': 'Single-year historical record.',
           'estimation_limitations': 'Insufficient multi-year evidence.',
         },
       ],
       'historical': [
         {
-          'record_kind': 'workbook_historical',
-          'series': 'series-rajyotsava',
-          'name': 'Kannada Rajyotsava',
-          'event_type': 'National',
-          'location_name': 'Ramanagara & Harohalli',
-          'start_date': '2026-11-01',
-          'end_date': '2026-11-01',
-          'year': 2026,
-          'depots': ['RMN', 'HRH'],
-          'normal_daily_demand': 1200,
-          'event_daily_demand': 1680,
-          'demand_surge_pct': 40.0,
-          'special_ops_count': 4,
-          'dataset_source': '2_Event_Master',
-          'dataset_version': '8eab67927323aca3',
-          'provenance': 'SYNTHETIC_DATA',
+          'record_kind': 'annual_calendar_historical',
+          'canonical_event_id': 13,
+          'name': 'Sharada Navaratri & Vijayadashami Gowdagere',
+          'event_type': 'Temple Festival',
+          'location_name': 'Gowdagere (Channapatna)',
+          'start_date': '2025-09-01',
+          'end_date': '2025-09-01',
+          'year': 2025,
+          'month': 9,
+          'month_name': 'September',
+          'depots': ['RMN'],
+          'depot_name': 'Ramanagara',
+          'raw_month_cell': 'datetime(2026, 9, 25) [fmt: d-mmm]',
+          'date_discrepancy': true,
+          'discrepancy_note': 'Excel stored month label as 2026-09-25 inside 2025 section.',
+          'dataset_source': 'Ramanagara (Row 29)',
+          'provenance': 'HISTORICAL_DATA',
         },
       ],
       'archived_manual': const <Map<String, dynamic>>[],
+      'archived_canonical': const <Map<String, dynamic>>[],
     };
   }
 
@@ -156,6 +180,16 @@ class _StubEventApi extends ApiService {
       'recommended_additional_trips': 6,
       'recommended_additional_buses': 1,
       'inter_depot_transfers': {'allocations': [], 'shortage': 0},
+      'monthly_historical_context': [
+        {
+          'depot': 'Harohalli',
+          'year': 2025,
+          'month_name': 'November',
+          'total_passengers': 42000,
+          'shakthi_passengers': 24000,
+          'non_shakthi_passengers': 18000,
+        },
+      ],
       'schedule_recommendations': [
         {
           'schedule': 'HRH-101',
@@ -204,9 +238,14 @@ void main() {
         expect(find.text('Confirmed Upcoming (0)'), findsOneWidget);
         expect(find.text('AI-Estimated 2027 (2)'), findsOneWidget);
         expect(find.text('Historical (2025–2026) (1)'), findsOneWidget);
-        expect(find.text(kEmptyConfirmedEventsMessage), findsOneWidget);
         expect(find.text(kLiveKsrtcUnavailableMessage), findsOneWidget);
+        expect(find.textContaining('Ramanagara Row 29'), findsOneWidget);
         expect(find.text('Add Event'), findsOneWidget);
+        if (find.text(kEmptyConfirmedEventsMessage).evaluate().isEmpty) {
+          await tester.drag(find.byType(NestedScrollView), const Offset(0, -350));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text(kEmptyConfirmedEventsMessage), findsOneWidget);
 
         // Switch to AI-Estimated tab (scroll tab bar into view on 360px phones)
         final estTab = find.text('AI-Estimated 2027 (2)');
@@ -218,20 +257,22 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(kAiEstimatedDisclaimer), findsWidgets);
         expect(find.text('Kannada Rajyotsava'), findsOneWidget);
-        if (find.text('Awaiting Announcement').evaluate().isEmpty) {
+        if (find.text('Events Awaiting Official Announcement (1)').evaluate().isEmpty) {
           await tester.drag(find.byType(NestedScrollView), const Offset(0, -600));
           await tester.pumpAndSettle();
         }
-        expect(find.text('Awaiting Announcement'), findsOneWidget);
+        expect(find.text('Events Awaiting Official Announcement (1)'), findsOneWidget);
+        expect(find.text('Awaiting Official Announcement'), findsWidgets);
 
         // Switch to Historical tab
         final histTab = find.text('Historical (2025–2026) (1)');
         await tester.ensureVisible(histTab);
         await tester.tap(histTab);
         await tester.pumpAndSettle();
-        expect(find.text('Synthetic Data'), findsOneWidget);
         expect(find.text('Historical Data'), findsOneWidget);
-        expect(find.text('2026'), findsWidgets);
+        expect(find.text('Date Discrepancy Flagged'), findsOneWidget);
+        expect(find.textContaining('Ramanagara (Row 29)'), findsOneWidget);
+        expect(find.text('2025'), findsWidgets);
 
         // Scroll back to header if needed, then verify sort triggers backend query
         if (find.text('Sort: Date').evaluate().isEmpty) {
@@ -273,12 +314,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(kAiEstimatedDisclaimer), findsOneWidget);
+      expect(find.text('Scenario Estimate'), findsOneWidget);
+      expect(find.text('Pick Hypothetical Date'), findsOneWidget);
       expect(find.text('Normal vs Event-Day Demand Comparison'), findsOneWidget);
       expect(find.text('Extra Trips'), findsOneWidget);
       expect(find.text('+6'), findsOneWidget);
       expect(find.text('Extra Physical Buses'), findsOneWidget);
       expect(find.text('+1'), findsWidgets);
       expect(find.text('Generate Prediction'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Monthly Historical Demand Context'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Monthly Historical Demand Context'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Export PDF'),
         300,
