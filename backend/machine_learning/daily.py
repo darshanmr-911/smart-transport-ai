@@ -72,7 +72,9 @@ def compare(normal, observed):
                 percent=100 * delta / normal if normal else None)
 
 
-def analyze(data, events):
+def analyze(data, events, schedule=None):
+    if schedule is not None:
+        data = data[data.schedule == schedule]
     results = []
     for depot, rows in data.groupby("depot"):
         relevant = events[events.depots.map(lambda ds: depot in ds)]
@@ -88,6 +90,11 @@ def analyze(data, events):
             window = totals.loc[e.start:e.end]
             if len(window) != (e.end-e.start).days+1 or window.isna().any().any():
                 continue
+            item["event_daily"] = float(window.sum(axis=1).mean())
+            for label, boundary, sign in [("before", e.start, -1), ("after", e.end, 1)]:
+                side = totals.reindex([boundary + pd.Timedelta(days=i*sign) for i in range(1, 8)])
+                if not side.isna().any().any():
+                    item[label] = float(side.sum(axis=1).mean())
             controls = []
             for day in window.index:
                 mask = (~busy & (dates.day_of_week == day.day_of_week)
@@ -153,6 +160,11 @@ def train(data, events, info, progress=lambda state: None):
     best = min(validation, key=lambda n: validation[n]["rmse"])
     error = predict(fit(data[data.date < second], best), test, best) - test.total
     metrics = scores(test.total, test.total + error)
+    backtest = test.assign(predicted=test.total + error).groupby(["date", "depot"])[
+        ["total", "predicted"]].sum().reset_index()
+    backtest["date"] = backtest.date.dt.strftime("%Y-%m-%d")
+    backtest["predicted"] = backtest.predicted.round().astype(int)
+    info["backtest"] = backtest.to_dict("records")
     if not np.isfinite(metrics["rmse"]):
         raise ValueError("Invalid test metrics")
     final = fit(data, best)
@@ -160,6 +172,9 @@ def train(data, events, info, progress=lambda state: None):
     totals = data.groupby("code")[["free", "total"]].sum()
     routes["share"] = totals.free / totals.total.replace(0, np.nan)
     routes["error90"] = error.abs().groupby(test.code).quantile(.9)
+    by_route = data.groupby([*KEY, "origin", "destination", "service"])[
+        ["free", "paid", "total"]].sum().reset_index()
+    info["route_totals"] = by_route.to_dict("records")
     info.update(validation=validation, selected=best, test=metrics,
                 seconds=monotonic()-started, trained=datetime.now(timezone.utc).isoformat())
     return dict(info=info, model=final, routes=routes)
