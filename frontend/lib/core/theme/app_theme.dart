@@ -67,10 +67,23 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: Colors.white,
+        selectedColor: ksrtcRed,
+        secondarySelectedColor: ksrtcRed,
+        checkmarkColor: Colors.white,
         side: const BorderSide(color: borderColor),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(
-          fontWeight: FontWeight.w600,
+        labelStyle: WidgetStateTextStyle.resolveWith(
+          (states) => TextStyle(
+            color: states.contains(WidgetState.selected)
+                ? Colors.white
+                : const Color(0xFF1F2937),
+            fontWeight: FontWeight.w600,
+            fontSize: 12.5,
+          ),
+        ),
+        secondaryLabelStyle: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
           fontSize: 12.5,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -181,11 +194,23 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surface,
+        selectedColor: ksrtcRed,
+        secondarySelectedColor: ksrtcRed,
+        checkmarkColor: Colors.white,
         side: const BorderSide(color: border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(
-          color: Color(0xFFE2E8F0),
-          fontWeight: FontWeight.w600,
+        labelStyle: WidgetStateTextStyle.resolveWith(
+          (states) => TextStyle(
+            color: states.contains(WidgetState.selected)
+                ? Colors.white
+                : const Color(0xFFE2E8F0),
+            fontWeight: FontWeight.w600,
+            fontSize: 12.5,
+          ),
+        ),
+        secondaryLabelStyle: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
           fontSize: 12.5,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
