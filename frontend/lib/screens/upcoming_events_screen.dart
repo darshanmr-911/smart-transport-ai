@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -139,31 +140,325 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
   }
 
   void _openAnalysis(Map<String, dynamic> item) {
+    final kind = '${item['record_kind'] ?? ''}';
+    final isCanonical = kind == 'canonical_event';
+    final isManual = kind == 'manual';
+    final isAnnualHist = kind == 'annual_calendar_historical';
     final depots = ((item['depots'] as List?) ?? ['HRH'])
         .map((e) => '$e')
         .toList();
     final initialDepot = (_depot == 'HRH' || _depot == 'RMN')
         ? _depot
         : (depots.isNotEmpty ? depots.first : 'HRH');
+    final canonicalId = isCanonical
+        ? (item['id'] as num?)?.toInt()
+        : (isAnnualHist ? (item['canonical_event_id'] as num?)?.toInt() : null);
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => EventAnalysisDetailScreen(
-          series: item['record_kind'] == 'manual'
+          series: (isManual || isCanonical || isAnnualHist)
               ? null
               : (item['series'] as String?),
-          manualEventId: item['record_kind'] == 'manual'
-              ? (item['id'] as num?)?.toInt()
-              : null,
+          canonicalEventId: canonicalId,
+          manualEventId: isManual ? (item['id'] as num?)?.toInt() : null,
           eventName: '${item['name'] ?? 'Event'}',
           initialDepot: initialDepot,
           initialStartDate:
               (item['start_date'] ?? item['estimated_start']) as String?,
           initialEndDate:
               (item['end_date'] ?? item['estimated_end']) as String?,
+          estimatedPeriodLabel: item['estimated_period_label'] as String?,
           eventSummary: item,
         ),
       ),
     );
+  }
+
+  Future<void> _importAnnualCalendar() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['xlsx'],
+    );
+    if (files.isEmpty || !mounted) return;
+    final file = files.single;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    final api = context.read<TransportProvider>().api;
+    setState(() => _loading = true);
+    try {
+      final res = await api.uploadAnnualCalendarWorkbook(file.name, bytes);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Imported ${res['unique_events_count']} unique events from '
+            '${res['monthly_entries_count']} monthly entries '
+            '(${(res['discrepancies'] as List?)?.length ?? 0} discrepancy flagged).',
+          ),
+        ),
+      );
+      await _loadCalendar();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Calendar import failed: $e';
+      });
+    }
+  }
+
+  Future<void> _openCanonicalEditDialog(Map<String, dynamic> item) async {
+    final api = context.read<TransportProvider>().api;
+    final formKey = GlobalKey<FormState>();
+    String status = '${item['verification_status'] ?? 'ESTIMATED'}'.toUpperCase();
+    if (!const ['CONFIRMED', 'ESTIMATED', 'AWAITING_ANNOUNCEMENT', 'CANCELLED']
+        .contains(status)) {
+      status = 'ESTIMATED';
+    }
+    final startCtrl = TextEditingController(
+      text: (item['start_date'] ?? item['estimated_start'] ?? '').toString(),
+    );
+    final endCtrl = TextEditingController(
+      text: (item['end_date'] ?? item['estimated_end'] ?? '').toString(),
+    );
+    final sourceCtrl = TextEditingController(
+      text: (item['information_source'] ?? '').toString(),
+    );
+    final urlCtrl = TextEditingController(
+      text: (item['source_url'] ?? '').toString(),
+    );
+    final notesCtrl = TextEditingController(
+      text: (item['verification_notes'] ?? '').toString(),
+    );
+    final locationCtrl = TextEditingController(
+      text: (item['location_name'] ?? '').toString(),
+    );
+    final selectedDepots = <String>{
+      for (final d in ((item['depots'] as List?) ?? ['HRH', 'RMN']))
+        '$d'.toUpperCase(),
+    };
+    String? submitError;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Text('Update Event · ${item['name']}'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Confirming an event moves it to Confirmed Upcoming and preserves prior dates in revision history.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: status,
+                    decoration: const InputDecoration(
+                      labelText: 'Verification Status',
+                    ),
+                    items: const [
+                      'CONFIRMED',
+                      'ESTIMATED',
+                      'AWAITING_ANNOUNCEMENT',
+                      'CANCELLED',
+                    ]
+                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setModalState(() => status = v);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: startCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Start Date (YYYY-MM-DD)',
+                    ),
+                    validator: (v) {
+                      final txt = (v ?? '').trim();
+                      if (status == 'CONFIRMED' && txt.isEmpty) {
+                        return 'Required for CONFIRMED';
+                      }
+                      if (txt.isNotEmpty &&
+                          (DateTime.tryParse(txt) == null || txt.length != 10)) {
+                        return 'Use YYYY-MM-DD';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: endCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'End Date (YYYY-MM-DD)',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: locationCtrl,
+                    decoration: const InputDecoration(labelText: 'Location'),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Affected Depots',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final code in const ['RMN', 'HRH'])
+                        FilterChip(
+                          label: Text(code),
+                          selected: selectedDepots.contains(code),
+                          onSelected: (sel) => setModalState(() {
+                            if (sel) {
+                              selectedDepots.add(code);
+                            } else if (selectedDepots.length > 1) {
+                              selectedDepots.remove(code);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: sourceCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Official Verification Source',
+                    ),
+                    validator: (v) => (status == 'CONFIRMED' &&
+                            (v == null || v.trim().isEmpty))
+                        ? 'Source required for CONFIRMED'
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: urlCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Source URL (https://...)',
+                    ),
+                    validator: (v) {
+                      final txt = (v ?? '').trim();
+                      if (status == 'CONFIRMED' && txt.isEmpty) {
+                        return 'URL required for CONFIRMED';
+                      }
+                      if (txt.isNotEmpty) {
+                        final uri = Uri.tryParse(txt);
+                        if (uri == null ||
+                            (uri.scheme != 'http' && uri.scheme != 'https') ||
+                            uri.host.isEmpty) {
+                          return 'Enter valid http/https URL';
+                        }
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: notesCtrl,
+                    decoration: const InputDecoration(labelText: 'Notes'),
+                  ),
+                  if (submitError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      submitError!,
+                      style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogCtx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (!formKey.currentState!.validate()) return;
+                      setModalState(() {
+                        saving = true;
+                        submitError = null;
+                      });
+                      try {
+                        await api.updateCanonicalCalendarEvent(
+                          (item['id'] as num).toInt(),
+                          {
+                            'verification_status': status,
+                            'confirmed_start_date': startCtrl.text.trim().isEmpty
+                                ? null
+                                : startCtrl.text.trim(),
+                            'confirmed_end_date': endCtrl.text.trim().isEmpty
+                                ? (startCtrl.text.trim().isEmpty
+                                    ? null
+                                    : startCtrl.text.trim())
+                                : endCtrl.text.trim(),
+                            'location_name': locationCtrl.text.trim(),
+                            'depots': selectedDepots.toList(),
+                            'verification_source': sourceCtrl.text.trim(),
+                            'verification_url': urlCtrl.text.trim(),
+                            'verification_notes': notesCtrl.text.trim(),
+                          },
+                        );
+                        if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                        if (mounted) await _loadCalendar();
+                      } catch (e) {
+                        setModalState(() {
+                          saving = false;
+                          submitError = e.toString();
+                        });
+                      }
+                    },
+              child: Text(saving ? 'Saving...' : 'Save Update'),
+            ),
+          ],
+        ),
+      ),
+    );
+    startCtrl.dispose();
+    endCtrl.dispose();
+    sourceCtrl.dispose();
+    urlCtrl.dispose();
+    notesCtrl.dispose();
+    locationCtrl.dispose();
+  }
+
+  Future<void> _toggleArchiveCanonical(
+    Map<String, dynamic> item,
+    bool archive,
+  ) async {
+    final api = context.read<TransportProvider>().api;
+    try {
+      await api.updateCanonicalCalendarEvent(
+        (item['id'] as num).toInt(),
+        {'is_archived': archive},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            archive
+                ? 'Archived "${item['name']}".'
+                : 'Restored "${item['name']}".',
+          ),
+        ),
+      );
+      await _loadCalendar();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed: $e')),
+      );
+    }
   }
 
   Future<void> _openVerifyWorkbookDialog(
@@ -717,10 +1012,16 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
         .cast<Map<String, dynamic>>();
     final estimated = ((cal?['ai_estimated'] as List?) ?? [])
         .cast<Map<String, dynamic>>();
+    final awaiting = ((cal?['awaiting_announcement'] as List?) ?? [])
+        .cast<Map<String, dynamic>>();
     final historical = ((cal?['historical'] as List?) ?? [])
         .cast<Map<String, dynamic>>();
     final archived = ((cal?['archived_manual'] as List?) ?? [])
         .cast<Map<String, dynamic>>();
+    final archivedCanonical = ((cal?['archived_canonical'] as List?) ?? [])
+        .cast<Map<String, dynamic>>();
+    final annualSummary = cal?['annual_calendar_summary'] as Map?;
+    final discrepancies = (annualSummary?['discrepancies'] as List?) ?? const [];
     final filtersMeta = (cal?['available_filters'] as Map?) ?? const {};
     final categories = <String>[
       'All',
@@ -746,6 +1047,12 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
         appBar: AppBar(
           title: const Text('Upcoming Events'),
           actions: [
+            if (provider.isManagerOrAdmin)
+              IconButton(
+                tooltip: 'Import Calendar (.xlsx)',
+                onPressed: _loading ? null : _importAnnualCalendar,
+                icon: const Icon(Icons.upload_file_rounded),
+              ),
             IconButton(
               tooltip: 'Filters',
               onPressed: () => setState(() => _showFilters = !_showFilters),
@@ -766,7 +1073,7 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
             indicatorColor: Colors.white,
             tabs: [
               Tab(text: 'Confirmed Upcoming (${confirmed.length})'),
-              Tab(text: 'AI-Estimated $targetYear (${estimated.length})'),
+              Tab(text: 'AI-Estimated $targetYear (${estimated.length + awaiting.length})'),
               Tab(text: 'Historical (2025–2026) (${historical.length})'),
             ],
           ),
@@ -806,6 +1113,45 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                                 (cal?['ksrtc_unavailable_message'] as String?) ??
                                     kLiveKsrtcUnavailableMessage,
                           ),
+                          if (discrepancies.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFF3E0),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFFFFB74D),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(
+                                    Icons.warning_amber_rounded,
+                                    size: 16,
+                                    color: Color(0xFFE65100),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Source date discrepancy flagged (${discrepancies.length}): '
+                                      '${(discrepancies.first as Map)['worksheet']} Row ${(discrepancies.first as Map)['row_number']} '
+                                      'preserved verbatim and validated against its calendar section.',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF5D4037),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           _buildSearchAndQuickFilters(
                             theme,
@@ -859,7 +1205,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                                 theme,
                                 provider,
                                 estimated,
+                                awaiting,
                                 archived,
+                                archivedCanonical,
                                 targetYear,
                               ),
                               _buildHistoricalTab(
@@ -1002,14 +1350,17 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 120,
+                  width: 145,
                   child: DropdownButtonFormField<String>(
                     initialValue: _depot,
                     isDense: true,
                     decoration: const InputDecoration(labelText: 'Depot'),
-                    items: const ['All', 'RMN', 'HRH']
-                        .map((d) => DropdownMenuItem(value: d, child: Text(d)))
-                        .toList(),
+                    items: const [
+                      DropdownMenuItem(value: 'All', child: Text('All Depots')),
+                      DropdownMenuItem(value: 'HRH', child: Text('Harohalli')),
+                      DropdownMenuItem(value: 'RMN', child: Text('Ramanagara')),
+                      DropdownMenuItem(value: 'BOTH', child: Text('Both Depots')),
+                    ],
                     onChanged: (v) {
                       if (v != null) {
                         setState(() => _depot = v);
@@ -1019,7 +1370,7 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 170,
+                  width: 190,
                   child: DropdownButtonFormField<String>(
                     initialValue: _verification,
                     isDense: true,
@@ -1027,6 +1378,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                     items: const [
                       'All',
                       'CONFIRMED',
+                      'ESTIMATED',
+                      'AWAITING_ANNOUNCEMENT',
+                      'CANCELLED',
                       'AI-Estimated',
                       'Awaiting Announcement',
                       'UNCONFIRMED',
@@ -1141,9 +1495,12 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     ThemeData theme,
     TransportProvider provider,
     List<Map<String, dynamic>> items,
+    List<Map<String, dynamic>> awaiting,
     List<Map<String, dynamic>> archived,
+    List<Map<String, dynamic>> archivedCanonical,
     int targetYear,
   ) {
+    final totalArchived = archived.length + archivedCanonical.length;
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -1155,30 +1512,69 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
             isEstimatedTab: true,
             targetYear: targetYear,
           ),
-        if (items.isEmpty)
+        if (awaiting.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text(
+            'Events Awaiting Official Announcement (${awaiting.length})',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF455A64),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Single-year historical entries without sufficient recurrence evidence to estimate a 2027 date range.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          for (final item in awaiting)
+            _eventCard(
+              theme,
+              provider,
+              item,
+              isEstimatedTab: true,
+              targetYear: targetYear,
+            ),
+        ],
+        if (items.isEmpty && awaiting.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),
             child: Center(
               child: Text('No AI-estimated events match your current filters.'),
             ),
           ),
-        if (archived.isNotEmpty && provider.isManagerOrAdmin) ...[
+        if (totalArchived > 0 && provider.isManagerOrAdmin) ...[
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: () => setState(() => _showArchived = !_showArchived),
             icon: Icon(
               _showArchived ? Icons.expand_less : Icons.archive_outlined,
             ),
-            label: Text('Archived Manual Events (${archived.length})'),
+            label: Text('Archived Events ($totalArchived)'),
           ),
-          if (_showArchived)
+          if (_showArchived) ...[
+            for (final a in archivedCanonical)
+              Card(
+                margin: const EdgeInsets.only(top: 8),
+                child: ListTile(
+                  title: Text('${a['name']}'),
+                  subtitle: Text(
+                    'Canonical · ${a['location_name']} · ${a['estimated_period_label'] ?? a['start_date'] ?? 'No date'}',
+                  ),
+                  trailing: TextButton.icon(
+                    onPressed: () => _toggleArchiveCanonical(a, false),
+                    icon: const Icon(Icons.restore_rounded, size: 16),
+                    label: const Text('Restore'),
+                  ),
+                ),
+              ),
             for (final a in archived)
               Card(
                 margin: const EdgeInsets.only(top: 8),
                 child: ListTile(
                   title: Text('${a['name']}'),
                   subtitle: Text(
-                    '${a['location_name']} · ${a['start_date'] ?? 'No date'}',
+                    'Manual · ${a['location_name']} · ${a['start_date'] ?? 'No date'}',
                   ),
                   trailing: TextButton.icon(
                     onPressed: () => _toggleArchive(a, false),
@@ -1187,6 +1583,7 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                 ),
               ),
+          ],
         ],
       ],
     );
@@ -1251,11 +1648,20 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     required int targetYear,
   }) {
     final isManual = item['record_kind'] == 'manual';
+    final isCanonical = item['record_kind'] == 'canonical_event';
     final estStatus = '${item['estimation_status'] ?? item['verification_status'] ?? ''}';
-    final isAwaiting = estStatus == 'Awaiting Announcement';
+    final isAwaiting = estStatus == 'Awaiting Announcement' ||
+        estStatus == 'Awaiting Official Announcement' ||
+        estStatus == 'AWAITING_ANNOUNCEMENT';
     final depots = ((item['depots'] as List?) ?? []).join(', ');
     final routes = ((item['routes'] as List?) ?? []).join(', ');
-    final histDates = ((item['historical_dates'] as List?) ?? []).cast<String>();
+    final histDates = ((item['historical_dates'] as List?) ?? [])
+        .map((e) => e is Map ? '${e['year']}: ${e['start']}–${e['end']}' : '$e')
+        .toList();
+    final monthNamesObs = ((item['month_names_observed'] as List?) ?? [])
+        .map((e) => '$e')
+        .toList();
+    final periodLabel = (item['estimated_period_label'] as String?) ?? '';
     final start = item['start_date'] ?? item['estimated_start'];
     final end = item['end_date'] ?? item['estimated_end'];
     final daysRem = item['days_remaining'];
@@ -1300,7 +1706,7 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                 if (isEstimatedTab && !isAwaiting)
                   const ProvenanceChip(provenance: 'ESTIMATED_DATA'),
                 if (isAwaiting)
-                  _badge('Awaiting Announcement', const Color(0xFF546E7A)),
+                  _badge('Awaiting Official Announcement', const Color(0xFF546E7A)),
                 _badge(
                   '${item['chronological_status'] ?? 'Unknown'}',
                   theme.colorScheme.primary,
@@ -1313,12 +1719,23 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              start != null
+              isConfirmedTab && start != null
                   ? 'Window: $start${end != null && end != start ? ' to $end' : ''}'
                       '${daysRem != null && daysRem >= 0 ? ' ($daysRem days remaining)' : ''}'
-                  : 'Window: Awaiting official announcement',
+                  : (periodLabel.isNotEmpty
+                      ? 'Period: $periodLabel'
+                      : (start != null
+                          ? 'Window: $start${end != null && end != start ? ' to $end' : ''}'
+                              '${daysRem != null && daysRem >= 0 ? ' ($daysRem days remaining)' : ''}'
+                          : 'Period: Awaiting Official Announcement')),
               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
             ),
+            if (monthNamesObs.isNotEmpty)
+              Text(
+                'Historical months: ${monthNamesObs.join(', ')}'
+                '${item['years_observed'] != null ? ' (${(item['years_observed'] as List).join(', ')})' : ''}',
+                style: theme.textTheme.bodySmall,
+              ),
             Text(
               'Location: ${item['location_name'] ?? '—'}',
               style: theme.textTheme.bodySmall,
@@ -1374,7 +1791,19 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   icon: const Icon(Icons.psychology_outlined, size: 16),
                   label: const Text('Predict Demand'),
                 ),
-                if (!isManual && provider.isSuperAdmin)
+                if (isCanonical && provider.isManagerOrAdmin) ...[
+                  TextButton.icon(
+                    onPressed: () => _openCanonicalEditDialog(item),
+                    icon: const Icon(Icons.verified_outlined, size: 16),
+                    label: Text(isConfirmedTab ? 'Edit / Update' : 'Confirm Date'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _toggleArchiveCanonical(item, true),
+                    icon: const Icon(Icons.archive_outlined, size: 16),
+                    label: const Text('Archive'),
+                  ),
+                ],
+                if (!isManual && !isCanonical && provider.isSuperAdmin)
                   TextButton.icon(
                     onPressed: () => _openVerifyWorkbookDialog(item, targetYear),
                     icon: const Icon(Icons.verified_outlined, size: 16),
@@ -1415,6 +1844,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     final normal = item['normal_daily_demand'];
     final eventDaily = item['event_daily_demand'];
     final opsCount = item['special_ops_count'] ?? 0;
+    final hasDiscrepancy = item['date_discrepancy'] == true;
+    final discNote = (item['discrepancy_note'] as String?) ?? '';
+    final isAnnual = item['record_kind'] == 'annual_calendar_historical';
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1435,31 +1867,55 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
               runSpacing: 6,
               children: [
                 const ProvenanceChip(provenance: 'HISTORICAL_DATA'),
-                ProvenanceChip(
-                  provenance: '${item['provenance'] ?? 'SYNTHETIC_DATA'}',
-                ),
+                if (!isAnnual)
+                  ProvenanceChip(
+                    provenance: '${item['provenance'] ?? 'SYNTHETIC_DATA'}',
+                  ),
                 if (item['year'] != null)
                   _badge('${item['year']}', const Color(0xFF455A64)),
+                if (item['month_name'] != null)
+                  _badge('${item['month_name']}', const Color(0xFF1565C0)),
                 if (depots.isNotEmpty)
                   _badge('Depots: $depots', const Color(0xFF00695C)),
+                if (hasDiscrepancy)
+                  _badge('Date Discrepancy Flagged', const Color(0xFFE65100)),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              'Dates: ${item['start_date'] ?? '—'} to ${item['end_date'] ?? '—'} · '
-              'Location: ${item['location_name'] ?? '—'}',
+              isAnnual
+                  ? 'Month: ${item['month_name'] ?? item['month']} ${item['year']} · '
+                      'Depot: ${item['depot_name'] ?? depots} · '
+                      'Raw cell: ${item['raw_month_cell'] ?? '—'}'
+                  : 'Dates: ${item['start_date'] ?? '—'} to ${item['end_date'] ?? '—'} · '
+                      'Location: ${item['location_name'] ?? '—'}',
               style: theme.textTheme.bodySmall,
             ),
+            if (!isAnnual)
+              Text(
+                'Normal/day: ${normal ?? '—'} · Event/day: ${eventDaily ?? '—'} · '
+                'Surge: ${surge != null ? '$surge%' : '—'} · Special ops rows: $opsCount',
+                style: theme.textTheme.bodySmall,
+              ),
             Text(
-              'Normal/day: ${normal ?? '—'} · Event/day: ${eventDaily ?? '—'} · '
-              'Surge: ${surge != null ? '$surge%' : '—'} · Special ops rows: $opsCount',
+              isAnnual
+                  ? 'Source worksheet: ${item['dataset_source']}'
+                  : 'Source: ${item['dataset_source'] ?? '2_Event_Master'} '
+                      '(Dataset ${item['dataset_version'] ?? '—'})',
               style: theme.textTheme.bodySmall,
             ),
-            Text(
-              'Source: ${item['dataset_source'] ?? '2_Event_Master'} '
-              '(Dataset ${item['dataset_version'] ?? '—'})',
-              style: theme.textTheme.bodySmall,
-            ),
+            if (hasDiscrepancy && discNote.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  discNote,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFE65100),
+                  ),
+                ),
+              ),
             const SizedBox(height: 8),
             FilledButton.tonalIcon(
               onPressed: () => _openAnalysis(item),
