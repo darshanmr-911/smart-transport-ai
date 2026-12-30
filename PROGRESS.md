@@ -153,3 +153,43 @@
 - `100b6be` — `frontend/test/event_intelligence_test.dart`
 - `62d6c87` — `frontend/test/django_http.dart`
 - `9e8afaa` — `dev.sh`
+
+## UI Overflow, Theme Contrast, Filters & Event Data Status Fixes
+
+### Root Causes Fixed
+1. **RenderFlex Overflows (`234px` & narrow-screen overflows):**
+   - `HomeDashboardScreen`: wrapped `Dynamic Fleet Allocation, Reallocation & Simulation Suite`, `AI Transit Intelligence Modules`, and `AI Forecast Snapshot` headers in `Expanded`, constrained `_ModuleGridCard` `chipText` with `Flexible`, compacted `AppBar` logo/actions (`titleSpacing: 4`, 34×34 compact buttons) to eliminate the 12px right overflow at `360x800`, and adjusted narrow-screen grid aspect ratio & padding to eliminate 26 card bottom overflows at `360x800`.
+   - `FilterHeaderBar` & `FleetManagementScreen`: replaced `Spacer()` with `Expanded`, stacked the fleet chart title above a `Wrap` of legend dots, and constrained `StatusBadge` safely.
+2. **Invisible Chip Labels (`material_ui-1.14.0`):**
+   - `RawChip` calls `chipTheme.labelStyle.merge(widget.labelStyle)`, which drops `WidgetStateTextStyle.color` (`null` → invisible white text on unselected chips), while `_ChoiceChipDefaultsM3.color` overrode `selectedColor` with `secondaryContainer` (light pink) when `chipTheme.color` was null, AND `FilterChip` reads `chipTheme.labelStyle` directly when selected instead of `secondaryLabelStyle`.
+   - Fixed in `AppTheme` (`lightTheme()` & `darkTheme()`) with explicit `WidgetStateProperty` `color` & `side`, `WidgetStateColor` inside a plain `TextStyle` for `labelStyle`, concrete `secondaryLabelStyle`, and centralized theme-aware chip helpers (`chipBackground`, `chipForeground`, `chipBorder`, `chipLabelStyle`).
+3. **Incorrect Event Data Availability & Stale Classification:**
+   - `get_feed_status()` (`backend/transport/event_intelligence.py`) now separates `local_database_available`, `local_event_count`, `imported_workbook_available`, `backend_api_connected`, `external_verification_available`, and `live_ksrtc_connected`.
+   - Unconfigured `EVENT_FEED_JSON_URL` with local DB events now returns **`LOCAL_AVAILABLE`**, **`stale_warning: false`**, clean user-facing message **`"Event calendar available — external verification unavailable."`**, and puts technical `EVENT_FEED_JSON_URL` details strictly inside `technical_detail`.
+   - Added separated `timestamps` (`historical_observation_period`, `dataset_imported_at`, `model_trained_at`, `last_event_verified_at`, `last_external_sync_at`, `ui_refreshed_at`) and exposed `annual_calendar_imports` (with preserved Row 29 discrepancy) in `/api/datasets/provenance/`.
+4. **Compact Data Status & Audit UX:**
+   - Added `CompactDataStatusBar` (`provenance_banner.dart`) replacing stacked banners on both `HomeDashboardScreen` and `UpcomingEventsScreen`; detailed KSRTC limitations, separated availability indicators, timestamps, expandable **Data Audit Discrepancies** (Ramanagara Row 29 verbatim), and expandable **Administrator Technical Diagnostics** live in the `View Data Information` / `Data Info & Audit` dialog.
+   - Reorganized `UpcomingEventsScreen` with an AppBar year selector, `CompactDataStatusBar`, theme-aware horizontally scrollable depot (`All Depots`, `Harohalli`, `Ramanagara`) & month (`All Months`, `January`–`December`) filters, full-width search bar, chronological status chips, and dark-mode badge contrast.
+
+### Verification Results
+- **Backend (`manage.py test transport`):** `System check identified no issues (0 silenced). Ran 45 tests in 43.981s — OK (skipped=1)`.
+- **Live API (`http://127.0.0.1:8000`):** Verified `GET /api/v2/event-intelligence/calendar/` returns HTTP 200 with `"connection_status": "LOCAL_AVAILABLE"`, `"stale_warning": false`, `"local_event_count": 51`, separated `"timestamps"`, and `depot_counts: {'ALL': 51, 'HRH': 39, 'RMN': 48, 'BOTH': 36}`; verified `GET /api/datasets/provenance/` returns HTTP 200 with `annual_calendar_imports: 1` and `discrepancies: 1`.
+- **Flutter static analysis (`flutter analyze frontend`):** `No issues found!`
+- **Flutter full test suite (`flutter test`):** **`18/18 All tests passed!`** — includes real rendered `ChoiceChip` & `FilterChip` WCAG ≥ 4.5:1 contrast tests in Light & Dark modes, `LOCAL_AVAILABLE` / `Data Info & Audit` dialog tests, and zero RenderFlex overflow tests on `UpcomingEventsScreen` (`360x800` Light, `390x844` Dark, `1280x900` Light) and `HomeDashboardScreen` (`360x800` Light, `390x844` Dark).
+- **iOS Simulator (`iPhone 18 Pro`):** Rebuilt `Runner.app` (26.8s), installed, launched, and visually verified live screenshot — zero overflow stripes, crisp chip contrast, and clean compact `Simulation Mode` card (`Source: Oct-2026`). (Note: app theme switching is controlled by the in-app moon/sun toggle button; Dark mode contrast is verified via widget tests.)
+
+### Individual Commits Pushed (`origin/feat/2027-demand-intelligence`)
+- `75de30a` — `backend/transport/event_intelligence.py`
+- `5f31637` — `backend/transport/dataset_importer.py`
+- `d5abdde` — `backend/transport/test_event_intelligence.py`
+- `89d110f` — `frontend/lib/core/theme/app_theme.dart`
+- `2015345` — `frontend/lib/core/widgets/provenance_banner.dart`
+- `cf54f7d` — `frontend/lib/screens/home_dashboard_screen.dart`
+- `68dd9f6` — `frontend/lib/core/widgets/filter_header_bar.dart`
+- `610faa4` — `frontend/lib/screens/fleet_management_screen.dart`
+- `a20891d` — `frontend/lib/screens/upcoming_events_screen.dart`
+- `9b7f593` — `frontend/lib/screens/dataset_import_screen.dart`
+- `3aada4e` — `frontend/lib/core/theme/app_theme.dart` (`WidgetStateColor` `FilterChip` contrast fix)
+- `f10257f` — `frontend/test/theme_contrast_test.dart`
+- `bb383a8` — `frontend/lib/screens/home_dashboard_screen.dart` (compact AppBar & card sizing)
+- `26dd055` — `frontend/test/event_intelligence_test.dart`
