@@ -54,7 +54,9 @@ class FilterHeaderBar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
             children: [
               Icon(
                 Icons.apartment_rounded,
@@ -62,11 +64,10 @@ class FilterHeaderBar extends StatelessWidget {
                 color: theme.colorScheme.primary,
               ),
               const SizedBox(width: 6),
-              Expanded(
+              SizedBox(
                 child: Text(
                   'Depot Scope',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -108,7 +109,10 @@ class FilterHeaderBar extends StatelessWidget {
                   AppTheme.chipBackground(theme, selected: isSelected),
                 ),
                 selectedColor: AppTheme.chipBackground(theme, selected: true),
-                backgroundColor: AppTheme.chipBackground(theme, selected: false),
+                backgroundColor: AppTheme.chipBackground(
+                  theme,
+                  selected: false,
+                ),
                 side: AppTheme.chipBorder(theme, selected: isSelected),
                 labelStyle: AppTheme.chipLabelStyle(
                   theme,
@@ -170,9 +174,15 @@ class FilterHeaderBar extends StatelessWidget {
                     AppTheme.chipBackground(theme, selected: isSelected),
                   ),
                   selectedColor: AppTheme.chipBackground(theme, selected: true),
-                  backgroundColor: AppTheme.chipBackground(theme, selected: false),
+                  backgroundColor: AppTheme.chipBackground(
+                    theme,
+                    selected: false,
+                  ),
                   side: AppTheme.chipBorder(theme, selected: isSelected),
-                  labelStyle: AppTheme.chipLabelStyle(theme, selected: isSelected),
+                  labelStyle: AppTheme.chipLabelStyle(
+                    theme,
+                    selected: isSelected,
+                  ),
                   onSelected: (_) {
                     provider.setWeather(w);
                     onFilterChanged?.call();
@@ -216,8 +226,8 @@ class _PeriodDropdowns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      runSpacing: 6,
       children: [
         DropdownButton<int>(
           value: month,
