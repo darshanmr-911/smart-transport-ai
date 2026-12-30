@@ -8,6 +8,7 @@ import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
 import 'daily_screen.dart';
+import 'event_references.dart';
 
 class EventsFestivalsScreen extends StatefulWidget {
   const EventsFestivalsScreen({super.key});
@@ -18,6 +19,8 @@ class EventsFestivalsScreen extends StatefulWidget {
 
 class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
   Map<String, dynamic>? _eventsPayload;
+  List _calendar = [];
+  int? _planningYear;
   bool _isLoading = true;
   String? _error;
 
@@ -34,6 +37,13 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
       _error = null;
     });
     try {
+      final daily = await provider.api.getJson('/daily/');
+      if (!mounted) return;
+      setState(() {
+        _calendar = daily['active']?['events'] ?? [];
+        final end = daily['active']?['end'];
+        _planningYear = end == null ? null : DateTime.parse(end).year + 1;
+      });
       final res = await provider.api.fetchEvents(
         depot: provider.apiDepot,
         weather: provider.selectedWeather,
@@ -63,7 +73,7 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Festival simulations'),
+        title: const Text('Events & Festivals'),
         actions: [
           IconButton(
             tooltip: 'Daily demand and event calendar',
@@ -89,6 +99,13 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (_calendar.isNotEmpty)
+                      EventReferences(
+                        events: _calendar,
+                        year:
+                            _planningYear ??
+                            context.read<TransportProvider>().selectedYear,
+                      ),
                     FilledButton.icon(
                       icon: const Icon(Icons.calendar_month),
                       label: const Text(
