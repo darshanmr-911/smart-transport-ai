@@ -68,3 +68,49 @@
 - `0914719` — `frontend/lib/screens/upcoming_events_screen.dart` (`NestedScrollView` + scrollable empty state fix)
 - `3fe46d3` — `frontend/test/event_intelligence_test.dart`
 - `81fb21b` — `frontend/test/django_http.dart`
+- `3d3ce07` — `PROGRESS.md`
+- `ede741b` — `docs/daily.md`
+- `6f12620` — `README.md`
+- `b73294d` — `frontend/lib/core/theme/app_theme.dart` (chip contrast fix)
+- `c4c7d63` — `frontend/test/theme_contrast_test.dart` (chip WCAG checks)
+
+## Annual Event Calendar (2025–2026) → 2027 Upcoming Events Conversion
+
+### Audit Metrics (`Harohalli_Ramanagara_Annual_Calendar_and_Local_Information_Reference_2025_2026 (1).xlsx`)
+- **Worksheets analyzed:** `2` (`Harohalli`, `Ramanagara`)
+- **Monthly entries analyzed:** `48` (12 × 2 years × 2 depots)
+- **Individual events extracted (slash-split, `&`/`and` compounds preserved):** `144`
+- **Unique canonical events identified:** `49`
+- **Duplicates / spelling variants resolved:** `95`
+- **Recurring events (both 2025 & 2026):** `40`
+- **Confirmed 2027 events (strictly statewide DPAR 12 HHL 2026):** `19`
+- **Estimated 2027 events (local Jathres / temple festivals / district fairs):** `25`
+- **Events awaiting official announcement (single-year, unconfirmed):** `5` (`Ashada Shukravara Gowdagere`, `Hanuma Jayanti`, `Local Maramma Jathres`, `Onam`, `Vaikuntha Ekadashi`)
+- **Harohalli event count:** `37`
+- **Ramanagara event count:** `39`
+- **Shared cross-depot event count (`HRH` + `RMN`):** `27` (`37 + 39 - 27 = 49`)
+- **Official verification source:** Government of Karnataka Notification No. **DPAR 12 HHL 2026** (21 Nov 2026, `https://dpar.karnataka.gov.in/`). Local Jathres and temple fairs (e.g., `Maha Shivaratri (M.M. Hills)`, `Mysuru Dasara`, `Channapatna Bombe Habba`, `Kabbalamma Festival`, `Harohalli Festival`) are deliberately NOT auto-confirmed from DPAR.
+- **Dataset inconsistency flagged:** `1` — `Ramanagara` Row `29`: Excel stored `"Sep-25"` as `datetime(2026, 9, 25)` (`fmt: d-mmm`) inside the 2025 section. Preserved verbatim and validated as `2025-09`.
+- **Idempotency check:** `import_annual_calendar` run twice on the real workbook → DB counts remained `1` import, `49` canonical events, `144` historical occurrences.
+
+### Test & Verification Results
+- **Backend (`manage.py test transport` on SQLite):** `System check identified no issues (0 silenced). Ran 45 tests in 44.236s — OK (skipped=1)` (PostgreSQL-only concurrency lock test skipped).
+- **Flutter static analysis (`flutter analyze frontend`):** `No issues found!`
+- **Flutter widget tests (6 files):** `15/15 passed` (including `Events Awaiting Official Announcement` subsection, Row 29 `Date Discrepancy Flagged` badge, `Pick Hypothetical Date`, `Scenario Estimate` badge, `Monthly Historical Demand Context`, and zero overflow at `360x800` & `1280x900`).
+- **End-to-end loopback (`verify_flutter.py` with `STA_DAILY_PACK` + `STA_ANNUAL_CALENDAR`):** `00:13 +1: All tests passed!` — verified `POST /import-calendar/` (48/144/49/Row-29), `GET /calendar/?depot=BOTH`, canonical `POST /analysis/` (`monthly_historical_context` included), canonical PDF (`%P`) & XLSX (`PK`) exports, and `PATCH /canonical-events/<id>/` confirmation preserving `previous_dates`.
+
+### Individual File-by-File Commits Pushed (`origin/feat/2027-demand-intelligence`)
+- `19df02c` — `backend/transport/models.py`
+- `f06bffa` — `backend/transport/migrations/0005_annual_calendar_events.py`
+- `4bbb8cd` — `backend/transport/annual_calendar.py`
+- `3d4038d` — `backend/transport/management/commands/import_annual_calendar.py`
+- `0e4d9f7` — `backend/transport/event_intelligence.py`
+- `3da8028` — `backend/transport/event_intelligence_views.py`
+- `2020339` — `backend/transport/urls.py`
+- `d0c8fd5` — `backend/transport/test_annual_calendar.py`
+- `6899211` — `frontend/lib/data/services/api_service.dart`
+- `e52992b` — `frontend/lib/screens/event_analysis_detail_screen.dart`
+- `74bd4b4` — `frontend/lib/screens/upcoming_events_screen.dart`
+- `b3d854b` — `frontend/test/event_intelligence_test.dart`
+- `4fe1151` — `backend/transport/annual_calendar.py` (`PassengerRecord.month` field fix)
+- `f06a257` — `frontend/test/django_http.dart`
