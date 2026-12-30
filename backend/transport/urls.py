@@ -12,6 +12,13 @@ from .auth_views import (
 )
 from .daily_views import DailyView
 from .dataset_views import DatasetImportListUploadView, DatasetProvenanceView
+from .event_intelligence_views import (
+    EventAnalysisPredictionView,
+    EventFeedRefreshView,
+    EventIntelligenceCalendarView,
+    ManagedEventDetailView,
+    ManagedEventListCreateView,
+)
 from .ml_views import (
     HighLowDemandRoutesView,
     MLIntervalDemandPredictView,
@@ -98,6 +105,12 @@ urlpatterns = [
     path("v2/allocation-history/", AllocationHistoryAndAuditView.as_view(), name="api-v2-allocation-history"),
     path("v2/simulation/", InteractiveSimulationView.as_view(), name="api-v2-simulation"),
     path("v2/settings/", SystemSettingsView.as_view(), name="api-v2-settings"),
+    # 2027 Event-Based Real-Time Intelligence Module
+    path("v2/event-intelligence/calendar/", EventIntelligenceCalendarView.as_view(), name="api-v2-ei-calendar"),
+    path("v2/event-intelligence/refresh/", EventFeedRefreshView.as_view(), name="api-v2-ei-refresh"),
+    path("v2/event-intelligence/manual-events/", ManagedEventListCreateView.as_view(), name="api-v2-ei-manual-list"),
+    path("v2/event-intelligence/manual-events/<int:event_id>/", ManagedEventDetailView.as_view(), name="api-v2-ei-manual-detail"),
+    path("v2/event-intelligence/analysis/", EventAnalysisPredictionView.as_view(), name="api-v2-ei-analysis"),
     # Preserved Core v1 Endpoints
     path("dashboard/", DashboardSummaryView.as_view(), name="api-dashboard"),
     path("calendar/", DemandCalendarView.as_view(), name="api-calendar"),
