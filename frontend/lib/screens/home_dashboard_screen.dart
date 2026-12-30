@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -458,20 +460,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
 
     return Scaffold(
       drawer: _buildNavigationDrawer(context, provider),
-      appBar: AppBar(
-        titleSpacing: 4,
-        title: const Row(
-          children: [
-            AppLogo(size: 30, borderWidth: 1),
-            SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                'Smart Transport AI',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
+      appBar: adaptiveBar(
+        context,
+        logo: const AppLogo(size: 30, borderWidth: 1),
+        title: const Text('Smart Transport AI'),
         actions: [
           IconButton(
             tooltip: 'Manager Notification Center',
