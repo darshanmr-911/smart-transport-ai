@@ -17,13 +17,18 @@ class EventReferences extends StatelessWidget {
     final history = <String, Map<int, Set<String>>>{};
     final scheduled = <String>{};
     final upcoming = <String, Map>{};
+    final depots = <String, Set<String>>{};
     for (final event in events) {
       final date = DateTime.parse(event['start']);
       final name = event['name'] as String;
       if (date.year == year) {
         scheduled.add(name);
         if (event['status'] == 'Upcoming') {
-          upcoming[event['id']] = event;
+          final id = event['id'].toString();
+          upcoming[id] = event;
+          if (event['depot'] != null) {
+            depots.putIfAbsent(id, () => {}).add(event['depot']);
+          }
         }
       }
       if (date.year == year - 1 || date.year == year - 2) {
@@ -43,28 +48,44 @@ class EventReferences extends StatelessWidget {
                   .contains(filter),
         )
         .toList();
-    final dated = upcoming.values.where(
-      (e) => e.values.join(' ').toLowerCase().contains(filter),
-    );
-    return Card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            title: Text('Upcoming events · $year'),
-            subtitle: Text(
-              dated.isEmpty
-                  ? 'No matching upcoming dates in the workbook.'
-                  : 'Dates from the synthetic event master',
-            ),
+    final dated =
+        upcoming.values
+            .where(
+              (e) => "${e.values.join(' ')} ${depots[e['id'].toString()]}"
+                  .toLowerCase()
+                  .contains(filter),
+            )
+            .toList()
+          ..sort((a, b) => a['start'].compareTo(b['start']));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.event_available_rounded),
+                title: Text('Upcoming events · $year'),
+                subtitle: Text(
+                  dated.isEmpty
+                      ? 'No matching upcoming dates in the workbook.'
+                      : 'Dates from the synthetic event master',
+                ),
+              ),
+              for (final e in dated)
+                ListTile(
+                  title: Text(e['name']),
+                  subtitle: Text(
+                    "${e['start']} – ${e['end']} · ${e['location']} · ${depots[e['id'].toString()]?.join(', ') ?? ''}",
+                  ),
+                ),
+            ],
           ),
-          for (final e in dated)
-            ListTile(
-              title: Text(e['name']),
-              subtitle: Text("${e['start']} – ${e['end']} · ${e['location']}"),
-            ),
-          if (references.isNotEmpty)
-            ExpansionTile(
+        ),
+        if (references.isNotEmpty)
+          Card(
+            child: ExpansionTile(
               title: Text('$year planning references (${references.length})'),
               subtitle: Text(
                 'Dates unconfirmed · Listed in both ${year - 2} and ${year - 1}. Historical dates and depots only.',
@@ -82,8 +103,8 @@ class EventReferences extends StatelessWidget {
                   ),
               ],
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
