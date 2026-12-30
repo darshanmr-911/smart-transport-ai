@@ -145,3 +145,20 @@ class DatasetImportPipelineTests(TestCase):
         )
         self.assertEqual(ok_res.status_code, 201, ok_res.content)
         self.assertEqual(ok_res.json()["rows_imported"], 1)
+
+    def test_no_estimated_splits_or_conflicting_month_replacements(self):
+        csv = (
+            "Depot,Travel Date,Schedule,Source,Dest,Women,Paid,Total Passengers\n"
+            "Harohalli,2027-01-01,T1,A,B,10,20,30\n"
+            "Harohalli,2027-01-02,T1,A,B,11,20,31\n"
+            "Harohalli,2027-01-01,T2,A,B,,,30\n"
+            "Harohalli,2027-01-01,T3,A,B,10,20,31\n"
+            "Harohalli,2027-01-01,T4,A,B,10.1,20,30\n"
+        )
+        result = import_transport_dataset(csv.encode(), file_name="check.csv")
+        self.assertEqual(result["invalid_rows_rejected"], 4)
+        self.assertEqual(result["rows_imported"], 1)
+        self.assertEqual(PassengerRecord.objects.get(scch_no="T1", year=2027).total, 30)
+        self.assertTrue(PassengerDemand.objects.filter(
+            route__code="T1", year=2027, provenance="MANUAL_REPORT"
+        ).exists())
