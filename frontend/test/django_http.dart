@@ -203,6 +203,63 @@ void main() {
             );
           }
         }
+        final impBefore = await api.fetchAnnualCalendarImports();
+        expect(impBefore['imports'], isA<List>());
+        final annualPath = Platform.environment['STA_ANNUAL_CALENDAR'];
+        if (annualPath != null) {
+          final importedCal = await api.uploadAnnualCalendarWorkbook(
+            'annual_calendar.xlsx',
+            await File(annualPath).readAsBytes(),
+          );
+          expect(importedCal['monthly_entries_count'], 48);
+          expect(importedCal['extracted_events_count'], 144);
+          expect(importedCal['unique_events_count'], 49);
+          expect((importedCal['discrepancies'] as List), hasLength(1));
+          expect(
+            ((importedCal['discrepancies'] as List).first as Map)['row_number'],
+            29,
+          );
+          final calBoth = await api.fetchEventIntelligenceCalendar({
+            'depot': 'BOTH',
+          });
+          expect((calBoth['confirmed_upcoming'] as List), isNotEmpty);
+          final estList = (calBoth['ai_estimated'] as List).cast<Map>();
+          expect(estList, isNotEmpty);
+          final sampleEst = estList.firstWhere(
+            (e) => e['record_kind'] == 'canonical_event',
+          );
+          final cid = (sampleEst['id'] as num).toInt();
+          final canonicalAnalysis = await api.fetchEventAnalysis({
+            'canonical_event_id': cid,
+            'depot': 'HRH',
+            'start_date': '2027-02-14',
+            'end_date': '2027-02-14',
+          });
+          expect(canonicalAnalysis['normal_daily_demand'], isNotNull);
+          expect(canonicalAnalysis['monthly_historical_context'], isA<List>());
+          for (final fmt in ['pdf', 'xlsx']) {
+            final bytes = await api.downloadEventAnalysisReport(
+              canonicalEventId: cid,
+              depot: 'HRH',
+              format: fmt,
+              startDate: '2027-02-14',
+              endDate: '2027-02-14',
+            );
+            expect(
+              String.fromCharCodes(bytes.take(2)),
+              fmt == 'pdf' ? '%P' : 'PK',
+            );
+          }
+          final confirmedEv = await api.updateCanonicalCalendarEvent(cid, {
+            'verification_status': 'CONFIRMED',
+            'confirmed_start_date': '2027-02-14',
+            'confirmed_end_date': '2027-02-15',
+            'verification_source': 'Loopback Official Test Notice',
+            'verification_url': 'https://example.gov.in/test-2027',
+          });
+          expect(confirmedEv['verification_status'], 'CONFIRMED');
+          expect((confirmedEv['previous_dates'] as List), isNotEmpty);
+        }
       }
       final before = await api.fetchNotifications();
       final result = await api.runSimulation({'preset': 'rcb_match'});
