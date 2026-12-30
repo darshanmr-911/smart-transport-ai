@@ -10,6 +10,7 @@ from .auth_views import (
     UserManagementDetailView,
     UserManagementListCreateView,
 )
+from .daily_views import DailyView
 from .dataset_views import DatasetImportListUploadView, DatasetProvenanceView
 from .ml_views import (
     HighLowDemandRoutesView,
@@ -65,6 +66,7 @@ urlpatterns = [
     path("users/", UserManagementListCreateView.as_view(), name="api-users-list"),
     path("users/<int:user_id>/", UserManagementDetailView.as_view(), name="api-users-detail"),
     # Dataset Import & Provenance Auditing
+    path("daily/", DailyView.as_view(), name="api-daily"),
     path("datasets/import/", DatasetImportListUploadView.as_view(), name="api-datasets-import"),
     path("datasets/provenance/", DatasetProvenanceView.as_view(), name="api-datasets-provenance"),
     # ML Demand Prediction, Benchmarking & High/Low Route Classifiers
