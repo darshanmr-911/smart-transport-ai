@@ -7,6 +7,7 @@ import '../core/utils/formatters.dart';
 import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
+import 'daily_screen.dart';
 import 'demand_calendar_screen.dart';
 
 class DemandPredictionScreen extends StatefulWidget {
@@ -135,6 +136,12 @@ class _DemandPredictionScreenState extends State<DemandPredictionScreen> {
       appBar: AppBar(
         title: const Text('AI Passenger Demand Prediction & ML Lab'),
         actions: [
+          IconButton(
+            tooltip: 'Daily demand and event calendar',
+            icon: const Icon(Icons.calendar_month),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const DailyScreen())),
+          ),
           TextButton.icon(
             style: TextButton.styleFrom(foregroundColor: Colors.white),
             onPressed: () {
@@ -204,7 +211,7 @@ class _DemandPredictionScreenState extends State<DemandPredictionScreen> {
                                         ),
                                       ),
                                     ),
-                                    if (provider.isManagerOrAdmin)
+                                    if (provider.isSuperAdmin)
                                       FilledButton.icon(
                                         onPressed: _isRetraining
                                             ? null
