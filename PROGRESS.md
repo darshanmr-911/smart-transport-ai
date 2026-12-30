@@ -193,3 +193,26 @@
 - `f10257f` — `frontend/test/theme_contrast_test.dart`
 - `bb383a8` — `frontend/lib/screens/home_dashboard_screen.dart` (compact AppBar & card sizing)
 - `26dd055` — `frontend/test/event_intelligence_test.dart`
+
+## 2026-12-31 — Flutter responsive layout audit
+
+The audit covered 30 screen variants in 29 files. Fixed horizontal rows, rigid card heights, narrow dropdowns, crowded toolbars and controls that consumed the available height in landscape. Dashboard cards grow with content. Filters and results scroll together on short screens. The occupancy display retains 124% for 62 of 50 passengers and caps only the progress bar. Forecast and crowd choices display readable labels and keep API values. Transfer event selection supports search. Crowd connection details remain available in diagnostics.
+
+### Files and scope
+
+- Added `frontend/lib/core/widgets/responsive.dart` with FormColumns, ChoiceField, displayLabel, adaptiveBar and BarAction. Updated bus_loading_widget.dart, filter_header_bar.dart and status_badge.dart in that directory.
+- Added `frontend/test/responsive_test.dart` with resize, filter, event search, time selection, dashboard navigation, occupancy and simulation status checks.
+- Updated the following files in `frontend/lib/screens` (each name ends in `_screen.dart`). Both high and low demand routes share demand_band_routes.
+  - home_dashboard, splash_loading, login, settings, daily, dataset_import, reports
+  - demand_prediction, demand_calendar, demand_band_routes, route_analytics, ai_recommendations
+  - live_occupancy, live_demand_map, crowd_monitoring, simulation_dashboard, alerts, notification_center
+  - fleet_management, depot_management, route_management, bus_allocation, bus_reallocation, allocation_history, transfer_approval
+  - upcoming_events, event_analysis_detail, events_festivals, event_management
+
+### Verification through 96592d0
+
+- Flutter dependency resolution succeeded. Analysis reported no issues. All 23 repository tests passed. The phone navigation test opened and returned from 25 dashboard destinations.
+- A temporary widget harness replayed local Django responses across 30 screens at widths 320, 360, 375, 390, 430, 600, 768, 1024, 1280, 1440 and 1920. Phone portraits used height 800, the short landscape used 600 × 320 and larger windows used height 720. Both themes and 100% and 150% text gave 1,320 configurations. All 30 tests passed without RenderFlex exceptions after correcting a 10 px overflow in event analysis. The local data snapshot stays outside Git.
+- The Flutter HTTP integration test passed against disposable Django data. The iPhone 18 Pro simulator launched and displayed the dashboard. The release web build succeeded with local web resources. Chromium rendered sign-in at widths 320, 390, 600 and 1280. Tested the compact menu, theme toggle, keyboard input, Tab focus and mouse wheel.
+- The full navigation pass ran in widget tests. Device and browser checks were smoke tests. Android, native macOS, every role and dialog, live dispatches and production writes remain unverified. No original screenshot files were available for comparison.
+- Published 39 individual one-file frontend commits on feat/2027-demand-intelligence from 42fa70f through 96592d0. Concurrent backend changes on this branch are separate from this UI work. No merge to main.
