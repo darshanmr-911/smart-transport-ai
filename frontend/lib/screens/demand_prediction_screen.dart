@@ -30,8 +30,14 @@ class _DemandPredictionScreenState extends State<DemandPredictionScreen> {
   String _selectedWeather = 'Normal';
   String _selectedTraffic = 'Normal';
   bool _isHoliday = false;
-  bool _festivalActive = true;
-  final _dateCtrl = TextEditingController(text: '2026-10-19');
+  bool _festivalActive = false;
+  final _dateCtrl = TextEditingController(
+    text: DateTime.now()
+        .add(const Duration(days: 1))
+        .toIso8601String()
+        .split('T')
+        .first,
+  );
 
   @override
   void initState() {
@@ -134,7 +140,7 @@ class _DemandPredictionScreenState extends State<DemandPredictionScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI Passenger Demand Prediction & ML Lab'),
+        title: const Text('Monthly estimates & ML Lab'),
         actions: [
           IconButton(
             tooltip: 'Daily demand and event calendar',
