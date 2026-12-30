@@ -85,8 +85,10 @@ class AnnualCalendarTests(TestCase):
     def test_normalization_aliases_and_distinct_preservation(self):
         self.assertEqual(normalize_event_name("Makara Sankranthi")[0], "Makara Sankranti")
         self.assertEqual(normalize_event_name("Sankranthi")[0], "Makara Sankranti")
-        self.assertEqual(normalize_event_name("Mahashivarathri MM hill")[0], "Maha Shivaratri (M.M. Hills)")
-        self.assertEqual(normalize_event_name("Mahashivarathri MM hills")[0], "Maha Shivaratri (M.M. Hills)")
+        self.assertEqual(normalize_event_name("Mahashivarathri MM hill")[0], "M.M. Hills Shivaratri Jathre")
+        self.assertEqual(normalize_event_name("Mahashivarathri MM hills")[0], "M.M. Hills Shivaratri Jathre")
+        self.assertEqual(normalize_event_name("Diwali")[0], "Deepavali")
+        self.assertEqual(normalize_event_name("Melukote Jathre")[0], "Melukote Vairamudi Jathre")
         self.assertEqual(normalize_event_name("Kannada Rajyotsva")[0], "Kannada Rajyotsava")
         self.assertEqual(normalize_event_name("Krishna Janmastami")[0], "Krishna Janmashtami")
         self.assertEqual(
@@ -136,32 +138,52 @@ class AnnualCalendarTests(TestCase):
         self.assertEqual(karaga.verification_status, "ESTIMATED")
         self.assertEqual(karaga.estimated_period_label, "July–August 2027")
 
-        # Statewide DPAR observance confirmed; local Jathre MUST NOT be confirmed from DPAR
+        # Statewide DPAR observances confirmed (both depots); local Jathre MUST NOT be confirmed from DPAR
         sankranti = CanonicalCalendarEvent.objects.get(canonical_name="Makara Sankranti")
         self.assertEqual(sankranti.verification_status, "CONFIRMED")
         self.assertEqual(str(sankranti.confirmed_start_date), "2027-01-15")
+        self.assertEqual(sankranti.depots_json, ["HRH", "RMN"])
 
-        mm_hills = CanonicalCalendarEvent.objects.get(canonical_name="Maha Shivaratri (M.M. Hills)")
+        maha_shiv = CanonicalCalendarEvent.objects.get(canonical_name="Maha Shivaratri")
+        self.assertEqual(maha_shiv.verification_status, "CONFIRMED")
+        self.assertEqual(str(maha_shiv.confirmed_start_date), "2027-03-06")
+
+        mm_hills = CanonicalCalendarEvent.objects.get(canonical_name="M.M. Hills Shivaratri Jathre")
         self.assertEqual(mm_hills.verification_status, "ESTIMATED")
-        self.assertIn("M.M. Hills Jathre dates require separate", mm_hills.estimation_methodology)
+        self.assertIn("M.M. Hills Shivaratri Jathre dates require separate", mm_hills.estimation_methodology)
 
-        # Single-year unconfirmed event -> AWAITING_ANNOUNCEMENT
+        # Onam confirmed via DPAR 12 HHL 2026 Annexure Note 1 (Sunday 12 Sep 2027)
         onam = CanonicalCalendarEvent.objects.get(canonical_name="Onam")
-        self.assertEqual(onam.verification_status, "AWAITING_ANNOUNCEMENT")
-        self.assertIsNone(onam.estimated_start_date)
+        self.assertEqual(onam.verification_status, "CONFIRMED")
+        self.assertEqual(str(onam.confirmed_start_date), "2027-09-12")
+        self.assertEqual(onam.depots_json, ["HRH", "RMN"])
+
+        # Single-year unconfirmed local entry -> AWAITING_ANNOUNCEMENT
+        vaikuntha = CanonicalCalendarEvent.objects.get(canonical_name="Vaikuntha Ekadashi")
+        self.assertEqual(vaikuntha.verification_status, "AWAITING_ANNOUNCEMENT")
+        self.assertIsNone(vaikuntha.estimated_start_date)
 
     def test_calendar_api_both_filter_awaiting_subsection_and_admin_confirmation(self):
         import_annual_calendar_workbook(
             self.fixture_bytes, file_name="fixture.xlsx", actor_username="cal_admin"
         )
 
-        # Calendar payload includes awaiting_announcement & BOTH depot filter
+        # Calendar payload includes awaiting_announcement, month_counts (12), depot_counts & BOTH depot filter
         with patch("transport.event_intelligence.registry.summary", return_value={"active": None}):
             cal_both = build_event_calendar(depot="BOTH", today_override="2026-12-30")
+            cal_all = build_event_calendar(today_override="2026-12-30")
+            cal_jan = build_event_calendar(month=1, target_year=2027, today_override="2026-12-30")
+            cal_feb = build_event_calendar(month=2, target_year=2027, today_override="2026-12-30")
+        self.assertEqual(len(cal_all["month_counts"]), 12)
+        self.assertIn("HRH", cal_all["depot_counts"])
+        self.assertIn("RMN", cal_all["depot_counts"])
         self.assertTrue(cal_both["confirmed_upcoming"])
         for ev in cal_both["confirmed_upcoming"]:
             self.assertEqual(set(ev["depots"]), {"HRH", "RMN"})
-        self.assertTrue(any(e["name"] == "Onam" for e in build_event_calendar(today_override="2026-12-30")["awaiting_announcement"]))
+        # Spanning-month filter: Sutturu Jathre Mysuru (Jan-Feb) appears in both Jan and Feb
+        self.assertTrue(any(e["name"] == "Sutturu Jathre Mysuru" for e in cal_jan["ai_estimated"]))
+        self.assertTrue(any(e["name"] == "Sutturu Jathre Mysuru" for e in cal_feb["ai_estimated"]))
+        self.assertTrue(any(e["name"] == "Vaikuntha Ekadashi" for e in cal_all["awaiting_announcement"]))
 
         # Admin confirmation rejects missing source/url
         kabba = CanonicalCalendarEvent.objects.get(canonical_name="Kabbalamma Festival")
