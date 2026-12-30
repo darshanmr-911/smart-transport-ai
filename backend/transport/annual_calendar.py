@@ -550,7 +550,7 @@ def get_monthly_demand_context(depots: list[str], months: list[int]) -> list[dic
         return []
     qs = (
         PassengerRecord.objects.filter(depot__in=depot_names, month_no__in=months)
-        .values("depot", "year", "month_no", "month_name")
+        .values("depot", "year", "month_no", "month")
         .annotate(
             total_pax=Sum("total"),
             shakthi_pax=Sum("shakthi"),
@@ -563,7 +563,7 @@ def get_monthly_demand_context(depots: list[str], months: list[int]) -> list[dic
             "depot": row["depot"],
             "year": row["year"],
             "month_no": row["month_no"],
-            "month_name": row["month_name"],
+            "month_name": row["month"],
             "total_passengers": int(row["total_pax"] or 0),
             "shakthi_passengers": int(row["shakthi_pax"] or 0),
             "non_shakthi_passengers": int(row["non_shakthi_pax"] or 0),
