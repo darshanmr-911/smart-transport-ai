@@ -10,13 +10,15 @@ case "${1:-}" in
   services)
     brew services start postgresql@17
     exec brew services start redis ;;
-  macos|chrome|android)
+  macos|chrome|android|ios)
     cd frontend
     device=$1
     default_url=http://127.0.0.1:8000/api
     if [ "$device" = android ]; then
       device=${2:?Pass the Flutter device ID}
       default_url=http://10.0.2.2:8000/api
+    elif [ "$device" = ios ]; then
+      device=${2:-ios}
     fi
     exec flutter run -d "$device" "--dart-define=API_BASE_URL=${API_BASE_URL:-$default_url}" ;;
 esac
