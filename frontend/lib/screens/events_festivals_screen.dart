@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -72,7 +74,8 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
     final events = (_eventsPayload?['events'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Events & Festivals'),
         actions: [
           IconButton(
@@ -82,6 +85,7 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                 .push(MaterialPageRoute(builder: (_) => const DailyScreen())),
           ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadEvents,
           ),
@@ -301,8 +305,10 @@ class _EventSurgeCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
@@ -316,7 +322,7 @@ class _EventSurgeCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
+                SizedBox(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
