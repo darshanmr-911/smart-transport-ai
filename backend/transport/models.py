@@ -1512,3 +1512,90 @@ class EventReview(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(
             fields=["series", "year", "revision"], name="unique_event_review")]
+
+
+class ManagedCalendarEvent(models.Model):
+    """Admin-managed calendar event with soft-archiving and revision history."""
+
+    VERIFICATION_CHOICES = [
+        ("CONFIRMED", "Confirmed"),
+        ("TENTATIVE", "Tentative"),
+        ("UNCONFIRMED", "Unconfirmed"),
+        ("AWAITING_ANNOUNCEMENT", "Awaiting Announcement"),
+    ]
+
+    series = models.CharField(max_length=64, db_index=True, blank=True)
+    name = models.CharField(max_length=200, db_index=True)
+    event_type = models.CharField(max_length=80, default="Festival")
+    location_name = models.CharField(max_length=200)
+    district = models.CharField(max_length=120, blank=True)
+    start_date = models.DateField(null=True, blank=True, db_index=True)
+    end_date = models.DateField(null=True, blank=True, db_index=True)
+    depots_json = models.JSONField(default=list, blank=True)
+    routes_json = models.JSONField(default=list, blank=True)
+    estimated_attendance = models.IntegerField(null=True, blank=True)
+    verification_status = models.CharField(
+        max_length=32,
+        choices=VERIFICATION_CHOICES,
+        default="UNCONFIRMED",
+        db_index=True,
+    )
+    information_source = models.CharField(max_length=300, blank=True)
+    source_url = models.URLField(max_length=1000, blank=True)
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    provenance = models.CharField(max_length=40, default="ESTIMATED_DATA")
+    previous_dates_json = models.JSONField(default=list, blank=True)
+    notes = models.TextField(blank=True)
+    is_archived = models.BooleanField(default=False, db_index=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
+    is_manual = models.BooleanField(default=True)
+    created_by = models.CharField(max_length=150, default="admin")
+    modified_by = models.CharField(max_length=150, default="admin")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["start_date", "name"]
+        indexes = [
+            models.Index(fields=["is_archived", "verification_status"]),
+            models.Index(fields=["start_date", "end_date"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.verification_status})"
+
+
+class EventFeedSyncLog(models.Model):
+    """Audit and freshness record for external official event feed refresh attempts."""
+
+    CONNECTION_STATES = [
+        ("CONNECTED", "Connected"),
+        ("UPDATING", "Updating"),
+        ("DISCONNECTED", "Disconnected"),
+        ("DATA_UNAVAILABLE", "Data unavailable"),
+        ("STALE_DATA", "Stale data"),
+        ("SIMULATION_MODE", "Simulation mode"),
+    ]
+
+    trigger_type = models.CharField(max_length=32, default="MANUAL")
+    source_name = models.CharField(max_length=200, default="External Official Event Feed")
+    source_url = models.URLField(max_length=1000, blank=True)
+    is_external_configured = models.BooleanField(default=False)
+    connection_status = models.CharField(
+        max_length=32,
+        choices=CONNECTION_STATES,
+        default="DATA_UNAVAILABLE",
+        db_index=True,
+    )
+    events_checked_count = models.IntegerField(default=0)
+    events_updated_count = models.IntegerField(default=0)
+    status_message = models.TextField(blank=True)
+    error_detail = models.TextField(blank=True)
+    checked_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    last_successful_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-checked_at"]
+
+    def __str__(self) -> str:
+        return f"{self.source_name}: {self.connection_status} ({self.checked_at:%Y-%m-%d %H:%M})"
