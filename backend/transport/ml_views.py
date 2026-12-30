@@ -17,7 +17,7 @@ from machine_learning.demand_pipeline import (
     train_and_evaluate_demand_models,
 )
 from .models import AuditLog, DemandLevelChoices, Event, ModelTrainingHistory, Route
-from .permissions import IsAuthenticatedRole, IsManagerOrAdmin, get_user_role
+from .permissions import IsAuthenticatedRole, IsSuperAdmin, get_user_role
 
 
 class MLModelMetricsView(APIView):
@@ -26,8 +26,6 @@ class MLModelMetricsView(APIView):
     permission_classes = [IsAuthenticatedRole]
 
     def get(self, request):
-        if not ModelTrainingHistory.objects.exists():
-            train_and_evaluate_demand_models()
 
         history = list(ModelTrainingHistory.objects.all()[:18])
         latest_run_id = history[0].run_id if history else ""
@@ -94,7 +92,7 @@ class MLModelMetricsView(APIView):
 class MLModelRetrainView(APIView):
     """Trigger chronological ML retraining across Ridge, Random Forest, and XGBoost."""
 
-    permission_classes = [IsManagerOrAdmin]
+    permission_classes = [IsSuperAdmin]
 
     def post(self, request):
         summary = train_and_evaluate_demand_models(trained_by=request.user)
