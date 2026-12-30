@@ -116,8 +116,7 @@ class _StatusBadgeState extends State<StatusBadge>
             Flexible(
               child: Text(
                 widget.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+
                 style: TextStyle(
                   color: color,
                   fontSize: widget.compact ? 11 : 12,
