@@ -2023,7 +2023,9 @@ def propose_event_transfer(
     from .notification_service import notify_transfer_recommended
     from .workflow_service import serialize_transfer
 
-    depot_code = _normalize_depot_code(depot)
+    depot_code = str(depot or "HRH").strip().upper()
+    if depot_code not in DEPOTS:
+        raise ValueError("depot must be HRH or RMN")
     analysis = build_event_analysis_and_prediction(
         series=series,
         canonical_event_id=canonical_event_id,
