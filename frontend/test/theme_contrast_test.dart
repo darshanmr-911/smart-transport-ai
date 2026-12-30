@@ -24,6 +24,18 @@ void main() {
         theme.snackBarTheme.contentTextStyle?.color ?? scheme.onInverseSurface,
         theme.snackBarTheme.backgroundColor!,
       );
+      final chipTheme = theme.chipTheme;
+      final unselectedChipLabel = WidgetStateProperty.resolveAs(
+        chipTheme.labelStyle,
+        <WidgetState>{},
+      )?.color;
+      final selectedChipLabel = WidgetStateProperty.resolveAs(
+        chipTheme.labelStyle,
+        const <WidgetState>{WidgetState.selected},
+      )?.color;
+      checkContrast(unselectedChipLabel!, chipTheme.backgroundColor!);
+      checkContrast(selectedChipLabel!, chipTheme.selectedColor!);
+      checkContrast(chipTheme.checkmarkColor!, chipTheme.selectedColor!);
       for (final label in ['critical', 'high', 'medium', 'low', 'unknown']) {
         final base = AppTheme.badgeColor(label);
         checkContrast(
