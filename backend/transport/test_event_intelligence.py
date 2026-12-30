@@ -366,3 +366,76 @@ class EventIntelligenceTests(TestCase):
             self.assertEqual(st_empty["connection_status"], "DATA_UNAVAILABLE")
             self.assertFalse(st_empty["local_database_available"])
             self.assertFalse(st_empty["stale_warning"])
+
+    def test_propose_event_transfer_rbac_provenance_and_zero_shortage(self):
+        # 1. Driver blocked (403)
+        self.admin.is_superuser = False
+        self.admin.profile = SimpleNamespace(role="DRIVER")
+        blocked = self.client.post(
+            "/api/v2/event-intelligence/propose-transfer/",
+            {"depot": "HRH"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, 403)
+        self.admin.is_superuser = True
+
+        # 2. Zero additional physical buses -> feasible=False, no artificial proposal
+        with patch(
+            "transport.event_intelligence.build_event_analysis_and_prediction",
+            return_value={
+                "sufficient_data": True,
+                "event_name": "Quiet Observance",
+                "depot": "HRH",
+                "depot_name": "Harohalli",
+                "predicted_event_daily_demand": 800,
+                "recommended_additional_buses": 0,
+                "is_scenario_based": True,
+            },
+        ):
+            none_res = self.client.post(
+                "/api/v2/event-intelligence/propose-transfer/",
+                {"depot": "HRH"},
+                format="json",
+            )
+        self.assertEqual(none_res.status_code, 200, none_res.content)
+        self.assertFalse(none_res.json()["feasible"])
+        self.assertEqual(none_res.json()["created_transfers"], [])
+
+        # 3. Real shortage -> OR-Tools creates PENDING_APPROVAL BusTransfer with scenario provenance
+        # Ensure donor depot RMN has a releasable spare bus & driver
+        rmn = Depot.objects.get(code="RMN")
+        rmn.min_reserve_buses = 0
+        rmn.save(update_fields=["min_reserve_buses"])
+        from django.contrib.auth.models import User
+        from .models import BusTransfer, DriverStatusChoices
+        real_admin = User.objects.create_superuser("evt_admin", "a@example.com", "Pass@1234")
+        self.client.force_authenticate(real_admin)
+        Driver.objects.update(status=DriverStatusChoices.AVAILABLE)
+        with patch(
+            "transport.event_intelligence.build_event_analysis_and_prediction",
+            return_value={
+                "sufficient_data": True,
+                "event_name": "Temple Karaga Jathre",
+                "depot": "HRH",
+                "depot_name": "Harohalli",
+                "predicted_event_daily_demand": 1800,
+                "recommended_additional_buses": 1,
+                "is_scenario_based": True,
+            },
+        ):
+            ok_res = self.client.post(
+                "/api/v2/event-intelligence/propose-transfer/",
+                {"depot": "HRH"},
+                format="json",
+            )
+        self.assertEqual(ok_res.status_code, 201, ok_res.content)
+        body = ok_res.json()
+        self.assertTrue(body["feasible"])
+        self.assertEqual(body["provenance"], "ESTIMATED_DATA")
+        self.assertEqual(len(body["created_transfers"]), 1)
+        trf = body["created_transfers"][0]
+        self.assertEqual(trf["lifecycle_status"], "PENDING_APPROVAL")
+        self.assertEqual(trf["provenance"], "ESTIMATED_DATA")
+        self.assertEqual(trf["buses_approved"], 0)
+        self.assertIn("AI-Estimated Scenario", trf["reason"])
+        self.assertTrue(BusTransfer.objects.filter(id=trf["id"], lifecycle_status="PENDING_APPROVAL").exists())
