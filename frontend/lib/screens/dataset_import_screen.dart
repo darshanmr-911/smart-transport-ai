@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -5,6 +6,7 @@ import '../core/utils/formatters.dart';
 import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
+import 'daily_screen.dart';
 
 class DatasetImportScreen extends StatefulWidget {
   const DatasetImportScreen({super.key});
@@ -20,18 +22,11 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
   bool _isLoading = true;
   bool _isImporting = false;
   bool _dryRun = true;
-  bool _skipDuplicates = true;
+  String _sheet = '';
   String? _error;
 
-  final _fileNameCtrl = TextEditingController(
-    text: 'kanakapura_nov2026_batch.csv',
-  );
-  final _csvCtrl = TextEditingController(
-    text:
-        'Depot,Travel Date,SCCH_NO,From,To,Service_Type,Shakthi,Non_Shakthi,Total,Data_Type\n'
-        'Kanakapura,2026-11-01,KKP-101,Kanakapura,Mysuru,Express,1450,820,2270,Actual\n'
-        'Kanakapura,15/11/2026,KKP-102,Kanakapura,Harohalli,Ordinary,980,,1520,Synthetic',
-  );
+  final _fileNameCtrl = TextEditingController(text: 'monthly.csv');
+  final _csvCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -55,7 +50,7 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
     try {
       final prov = await provider.api.fetchDatasetProvenance();
       Map<String, dynamic>? logs;
-      if (provider.isManagerOrAdmin) {
+      if (provider.isSuperAdmin) {
         logs = await provider.api.fetchDatasetImportLogs();
       }
       if (!mounted) return;
@@ -71,6 +66,36 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
     }
   }
 
+  Future<void> _pickMonthly() async {
+    final api = context.read<TransportProvider>().api;
+    setState(() => _isImporting = true);
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['csv', 'xlsx'],
+      );
+      if (files.isEmpty) return;
+      final file = files.single;
+      final result = await api.uploadDataset(
+        file.name,
+        await file.readAsBytes(),
+        daily: false,
+        dryRun: _dryRun,
+        sheet: _sheet,
+      );
+      if (!mounted) return;
+      setState(() => _lastImportResult = result);
+      await _loadData();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _isImporting = false);
+    }
+  }
+
   Future<void> _submitImport() async {
     setState(() => _isImporting = true);
     try {
@@ -78,7 +103,7 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
         csvContent: _csvCtrl.text,
         fileName: _fileNameCtrl.text.trim(),
         dryRun: _dryRun,
-        skipDuplicates: _skipDuplicates,
+        skipDuplicates: true,
       );
       if (!mounted) return;
       setState(() => _lastImportResult = res);
@@ -116,6 +141,12 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
         title: const Text('Dataset Import & Provenance Audit'),
         actions: [
           IconButton(
+            tooltip: 'Daily demand and event calendar',
+            icon: const Icon(Icons.calendar_month),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const DailyScreen())),
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadData,
           ),
@@ -136,6 +167,18 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        ListTile(
+                          title: const Text('Daily demand · Synthetic'),
+                          subtitle: const Text(
+                            'Workbook, training, forecasts and event calendar',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const DailyScreen(),
+                            ),
+                          ),
+                        ),
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -189,7 +232,7 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
                             ),
                           ),
                         ),
-                        if (provider.isManagerOrAdmin) ...[
+                        if (provider.isSuperAdmin) ...[
                           const SizedBox(height: 16),
                           Card(
                             child: Padding(
@@ -239,13 +282,24 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
                                         onSelected: (v) =>
                                             setState(() => _dryRun = v),
                                       ),
-                                      FilterChip(
-                                        label: const Text(
-                                          'Skip Existing Duplicates',
+                                      SizedBox(
+                                        width: 210,
+                                        child: TextField(
+                                          decoration: const InputDecoration(
+                                            labelText: 'Excel sheet (optional)',
+                                          ),
+                                          onChanged: (v) => _sheet = v.trim(),
                                         ),
-                                        selected: _skipDuplicates,
-                                        onSelected: (v) =>
-                                            setState(() => _skipDuplicates = v),
+                                      ),
+                                      OutlinedButton(
+                                        onPressed: _isImporting
+                                            ? null
+                                            : _pickMonthly,
+                                        child: Text(
+                                          _dryRun
+                                              ? 'Validate CSV / XLSX'
+                                              : 'Import CSV / XLSX',
+                                        ),
                                       ),
                                       FilledButton.icon(
                                         onPressed: _isImporting
