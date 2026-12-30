@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -122,10 +124,12 @@ class _TransferApprovalScreenState extends State<TransferApprovalScreen> {
     final transfers = (_payload?['transfers'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Manager Approval & Transfer Lifecycle'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadTransfers,
           ),
