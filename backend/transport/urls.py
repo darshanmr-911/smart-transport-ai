@@ -13,6 +13,8 @@ from .auth_views import (
 from .daily_views import DailyView
 from .dataset_views import DatasetImportListUploadView, DatasetProvenanceView
 from .event_intelligence_views import (
+    AnnualCalendarImportView,
+    CanonicalEventDetailView,
     EventAnalysisPredictionView,
     EventFeedRefreshView,
     EventIntelligenceCalendarView,
@@ -107,6 +109,8 @@ urlpatterns = [
     path("v2/settings/", SystemSettingsView.as_view(), name="api-v2-settings"),
     # 2027 Event-Based Real-Time Intelligence Module
     path("v2/event-intelligence/calendar/", EventIntelligenceCalendarView.as_view(), name="api-v2-ei-calendar"),
+    path("v2/event-intelligence/import-calendar/", AnnualCalendarImportView.as_view(), name="api-v2-ei-import-calendar"),
+    path("v2/event-intelligence/canonical-events/<int:event_id>/", CanonicalEventDetailView.as_view(), name="api-v2-ei-canonical-detail"),
     path("v2/event-intelligence/refresh/", EventFeedRefreshView.as_view(), name="api-v2-ei-refresh"),
     path("v2/event-intelligence/manual-events/", ManagedEventListCreateView.as_view(), name="api-v2-ei-manual-list"),
     path("v2/event-intelligence/manual-events/<int:event_id>/", ManagedEventDetailView.as_view(), name="api-v2-ei-manual-detail"),
