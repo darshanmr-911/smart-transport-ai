@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -72,16 +74,15 @@ class _DepotManagementScreenState extends State<DepotManagementScreen> {
                 decoration: const InputDecoration(labelText: 'City / Division'),
               ),
               const SizedBox(height: 10),
-              Row(
+              FormColumns(
                 children: [
-                  Expanded(
+                  SizedBox(
                     child: TextField(
                       controller: latCtrl,
                       decoration: const InputDecoration(labelText: 'Latitude'),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
+                  SizedBox(
                     child: TextField(
                       controller: lngCtrl,
                       decoration: const InputDecoration(labelText: 'Longitude'),
@@ -90,16 +91,15 @@ class _DepotManagementScreenState extends State<DepotManagementScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              Row(
+              FormColumns(
                 children: [
-                  Expanded(
+                  SizedBox(
                     child: TextField(
                       controller: capCtrl,
                       decoration: const InputDecoration(labelText: 'Capacity'),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
+                  SizedBox(
                     child: TextField(
                       controller: resCtrl,
                       decoration: const InputDecoration(
@@ -209,7 +209,8 @@ class _DepotManagementScreenState extends State<DepotManagementScreen> {
     final depots = (_payload?['depots'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Depot Network Management'),
         actions: [
           if (provider.isSuperAdmin)
@@ -219,6 +220,7 @@ class _DepotManagementScreenState extends State<DepotManagementScreen> {
               onPressed: _openCreateDepotDialog,
             ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadDepots,
           ),
