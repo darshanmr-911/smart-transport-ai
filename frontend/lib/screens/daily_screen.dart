@@ -325,11 +325,159 @@ class _DailyScreenState extends State<DailyScreen> {
                 "Test MAE ${active['test']['mae'].toStringAsFixed(1)} · lowest validation RMSE selected",
               ),
               children: [
-                SelectableText(
-                  "Dataset ${active['dataset']}\nModel ${active['version']}\n${active['trained']} · ${active['seconds'].toStringAsFixed(2)} s\n${active['periods']}\nValidation ${active['validation']}\nTest ${active['test']}",
+                if (active['validation'] is Map) ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      columns: const [
+                        DataColumn(label: Text('Model')),
+                        DataColumn(label: Text('Split')),
+                        DataColumn(label: Text('MAE')),
+                        DataColumn(label: Text('RMSE')),
+                        DataColumn(label: Text('MAPE %')),
+                        DataColumn(label: Text('R²')),
+                      ],
+                      rows: [
+                        for (final entry
+                            in (active['validation'] as Map).entries)
+                          DataRow(
+                            cells: [
+                              DataCell(
+                                Text(
+                                  "${entry.key}${entry.key == active['selected'] ? ' *' : ''}",
+                                ),
+                              ),
+                              const DataCell(Text('Validation')),
+                              DataCell(
+                                Text(
+                                  (entry.value['mae'] as num?)
+                                          ?.toStringAsFixed(2) ??
+                                      '—',
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  (entry.value['rmse'] as num?)
+                                          ?.toStringAsFixed(2) ??
+                                      '—',
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  (entry.value['mape'] as num?)
+                                          ?.toStringAsFixed(2) ??
+                                      '—',
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  (entry.value['r2'] as num?)
+                                          ?.toStringAsFixed(4) ??
+                                      '—',
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (active['test_candidates'] is Map)
+                          for (final entry
+                              in (active['test_candidates'] as Map).entries)
+                            DataRow(
+                              cells: [
+                                DataCell(
+                                  Text(
+                                    "${entry.key}${entry.key == active['selected'] ? ' *' : ''}",
+                                  ),
+                                ),
+                                const DataCell(Text('Test')),
+                                DataCell(
+                                  Text(
+                                    (entry.value['mae'] as num?)
+                                            ?.toStringAsFixed(2) ??
+                                        '—',
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    (entry.value['rmse'] as num?)
+                                            ?.toStringAsFixed(2) ??
+                                        '—',
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    (entry.value['mape'] as num?)
+                                            ?.toStringAsFixed(2) ??
+                                        '—',
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    (entry.value['r2'] as num?)
+                                            ?.toStringAsFixed(4) ??
+                                        '—',
+                                  ),
+                                ),
+                              ],
+                            ),
+                      ],
+                    ),
+                  ),
+                ],
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: SelectableText(
+                    "Dataset ${active['dataset']}\nModel ${active['version']}\n"
+                    "${active['trained']} · ${active['seconds'].toStringAsFixed(2)} s\n"
+                    "Non-event planning rows: ${active['normal_rows'] ?? 0}\n"
+                    "${active['periods']}\nValidation ${active['validation']}\nTest ${active['test']}",
+                  ),
                 ),
               ],
             ),
+            if (active['coverage'] is Map || active['monthly_trends'] is Map)
+              ExpansionTile(
+                title: const Text('Data Transparency & Workbook Coverage'),
+                children: [
+                  if (active['coverage'] is Map)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(
+                        "Auxiliary tabs (excluded from passenger sums): ${active['coverage']}",
+                      ),
+                    ),
+                  if (active['source_audit'] is List &&
+                      (active['source_audit'] as List).isNotEmpty) ...[
+                    const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Text(
+                        'Workbook 9_Data_Audit Summary',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    for (final row in (active['source_audit'] as List).take(12))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        child: Text((row as List).join(' · ')),
+                      ),
+                  ],
+                  if (active['monthly_trends'] is Map)
+                    for (final entry
+                        in (active['monthly_trends'] as Map).entries)
+                      ListTile(
+                        dense: true,
+                        title: Text(
+                          "Monthly source (${entry.key}): ${entry.value['file']}",
+                        ),
+                        subtitle: Text(
+                          "SHA-256 ${(entry.value['sha256'] as String).substring(0, 16)}… · "
+                          "${(entry.value['months'] as List).length} months (kept separate from daily grain)",
+                        ),
+                      ),
+                ],
+              ),
             DailyReports(key: ValueKey(active['version']), end: active['end']),
             planner(data['routes']),
             if (active['backtest'] != null)

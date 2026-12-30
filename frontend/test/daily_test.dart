@@ -33,7 +33,21 @@ class _Api extends ApiService {
       if (trained) ...{
         'active': {
           'end': '2026-12-31',
-          'test': {'mae': 1.0},
+          'test': {'mae': 1.0, 'rmse': 1.2, 'mape': 2.0, 'r2': 0.9},
+          'validation': {
+            'Mean': {'mae': 2.0, 'rmse': 2.5, 'mape': 5.0, 'r2': 0.7},
+            'Weekday': {'mae': 1.0, 'rmse': 1.2, 'mape': 2.0, 'r2': 0.9},
+            'Ridge': {'mae': 1.3, 'rmse': 1.5, 'mape': 3.0, 'r2': 0.85},
+            'Forest': {'mae': 1.1, 'rmse': 1.4, 'mape': 2.5, 'r2': 0.87},
+          },
+          'test_candidates': {
+            'Mean': {'mae': 2.1, 'rmse': 2.6, 'mape': 5.1, 'r2': 0.69},
+            'Weekday': {'mae': 1.0, 'rmse': 1.2, 'mape': 2.0, 'r2': 0.9},
+            'Ridge': {'mae': 1.2, 'rmse': 1.4, 'mape': 2.9, 'r2': 0.86},
+            'Forest': {'mae': 1.15, 'rmse': 1.45, 'mape': 2.6, 'r2': 0.865},
+          },
+          'normal_rows': 1200,
+          'coverage': {'schedules': 143, 'operations': 74},
           'seconds': 0.5,
           'events': [],
           'selected': 'Weekday',
@@ -117,10 +131,64 @@ void main() {
       expect(find.textContaining('Test MAE'), findsOneWidget);
       await tester.tap(find.text('Reports and fleet planning'));
       await tester.pumpAndSettle();
+      expect(find.text('event_evidence'), findsOneWidget);
       await tester.tap(find.text('Preview'));
       await tester.pumpAndSettle();
       expect(find.text('Test event'), findsOneWidget);
       expect(find.text('Save pdf'), findsOneWidget);
+
+      await tester.tap(find.textContaining('Test MAE'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ridge'), findsNWidgets(2));
+      expect(find.text('Data Transparency & Workbook Coverage'), findsOneWidget);
     },
   );
+
+  testWidgets('Verified 2027 EventReview entries render separately with citations', (
+    tester,
+  ) async {
+    final evidence = [
+      {
+        'series': 'abc123',
+        'name': 'Karaga Festival',
+        'location': 'Harohalli',
+        'depots': ['HRH'],
+        'latest_reviews': {
+          '2027': {
+            'year': 2027,
+            'revision': 2,
+            'verification': 'Confirmed',
+            'start': '2027-04-12',
+            'end': '2027-04-14',
+            'source': 'District Gazette Notice',
+            'url': 'https://example.gov.in/karaga-2027',
+            'reviewer': 'superadmin',
+          },
+        },
+      },
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: [
+              EventReferences(
+                events: const [],
+                year: 2027,
+                evidence: evidence,
+                canVerify: true,
+                onVerify: (_) {},
+                onPlan: (_) {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Verified 2027 Calendar (1)'), findsOneWidget);
+    expect(find.text('Confirmed · r2'), findsOneWidget);
+    expect(find.textContaining('District Gazette Notice'), findsOneWidget);
+    expect(find.text('Explainable Surge Plan'), findsOneWidget);
+    expect(find.text('Add Revision'), findsOneWidget);
+  });
 }

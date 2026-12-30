@@ -78,6 +78,35 @@ void main() {
         });
         expect(pred['version'], model['version']);
         expect(pred['shakthi'] + pred['paid'], pred['passengers']);
+        final evidence = (snapshot['evidence'] as List?) ?? [];
+        expect(evidence, isNotEmpty);
+        final sampleSeries = evidence.first as Map<String, dynamic>;
+        final review = await api.postJson('/daily/', {
+          'action': 'review_event',
+          'series': sampleSeries['series'],
+          'year': 2027,
+          'verification': 'Confirmed',
+          'start': '2027-04-12',
+          'end': '2027-04-13',
+          'source': 'Loopback Integration Test Gazette',
+          'url': 'https://example.gov.in/loopback-2027',
+        });
+        expect(review['revision'], 1);
+        final sampleDepot = ((sampleSeries['depots'] as List?)?.first ?? 'HRH')
+            .toString();
+        final surgePlan = await api.postJson('/daily/', {
+          'action': 'event_plan',
+          'series': sampleSeries['series'],
+          'depot': sampleDepot,
+          'start': '2027-04-12',
+          'end': '2027-04-13',
+          'minutes': 840,
+          'duration': 90,
+          'turnaround': 10,
+          'lead': 60,
+        });
+        expect(surgePlan['read_only'], isTrue);
+        expect(surgePlan['latest_review']['verification'], 'Confirmed');
         final plan = await api.postJson('/daily/', {
           ...args,
           'action': 'network',
@@ -85,6 +114,7 @@ void main() {
         expect(plan['depots'], hasLength(2));
         for (final kind in [
           'events',
+          'event_evidence',
           'training',
           'backtest',
           'comparison',

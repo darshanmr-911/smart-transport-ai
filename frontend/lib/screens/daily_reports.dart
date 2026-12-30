@@ -33,6 +33,7 @@ class _ReportsState extends State<DailyReports> {
       'end': 'Optional inclusive end (up to 366 days)',
     if ([
       'events',
+      'event_evidence',
       'routes',
       'yearly',
       'monthly',
@@ -43,7 +44,8 @@ class _ReportsState extends State<DailyReports> {
       'depot': 'Optional depot (HRH or RMN)',
       'schedule': 'Optional schedule number',
     },
-    if (kind == 'events') 'year': 'Optional event year',
+    if (kind == 'events' || kind == 'event_evidence')
+      'year': 'Optional event year',
     if (['recommendations', 'transfers'].contains(kind)) ...{
       'minutes': 'Operating minutes',
       'duration': 'Trip minutes',
@@ -87,6 +89,7 @@ class _ReportsState extends State<DailyReports> {
           children: [
             for (final k in [
               'events',
+              'event_evidence',
               'training',
               'backtest',
               'monthly',
