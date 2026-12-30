@@ -117,20 +117,22 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                           ),
                         ),
                         const Spacer(),
-                        SegmentedButton<int>(
-                          segments: const [
-                            ButtonSegment<int>(
-                              value: 2025,
-                              label: Text('2025'),
-                            ),
-                            ButtonSegment<int>(
-                              value: 2026,
-                              label: Text('2026'),
-                            ),
+                        DropdownButton<int>(
+                          value: provider.selectedYear,
+                          items: [
+                            for (
+                              int y = 2025;
+                              y <= DateTime.now().year + 10;
+                              y++
+                            )
+                              DropdownMenuItem(
+                                value: y,
+                                child: Text(y.toString()),
+                              ),
                           ],
-                          selected: {provider.selectedYear},
-                          showSelectedIcon: false,
-                          onSelectionChanged: (vals) => _selectYear(vals.first),
+                          onChanged: (v) {
+                            if (v != null) _selectYear(v);
+                          },
                         ),
                       ],
                     ),
