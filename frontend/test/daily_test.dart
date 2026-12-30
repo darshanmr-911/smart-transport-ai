@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:smart_transport_ai/data/services/api_service.dart';
 import 'package:smart_transport_ai/providers/transport_provider.dart';
 import 'package:smart_transport_ai/screens/daily_screen.dart';
+import 'package:smart_transport_ai/screens/event_references.dart';
 
 class _Admin extends TransportProvider {
   _Admin(ApiService api) : super(apiService: api, autoFetchOnInit: false);
@@ -55,6 +56,46 @@ class _Api extends ApiService {
 }
 
 void main() {
+  testWidgets('Only dated upcoming entries replace recurrence references', (
+    tester,
+  ) async {
+    final events = <Map>[
+      for (final year in [2025, 2026])
+        for (final depot in ['HRH', 'RMN'])
+          {
+            'start': '$year-01-01',
+            'end': '$year-01-02',
+            'name': 'Example',
+            'depot': depot,
+            'status': 'Past',
+          },
+      {'start': '2027-01-01', 'name': 'Finished', 'status': 'Past'},
+    ];
+    Widget page() => MaterialApp(
+      home: Scaffold(
+        body: ListView(children: [EventReferences(events: events, year: 2027)]),
+      ),
+    );
+    await tester.pumpWidget(page());
+    expect(find.text('Finished'), findsNothing);
+    await tester.tap(find.text('2027 planning references (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Example'), findsOneWidget);
+    expect(find.textContaining('2026-01-01'), findsOneWidget);
+    events.add({
+      'id': 'A',
+      'start': '2027-02-01',
+      'end': '2027-02-02',
+      'location': 'Test',
+      'name': 'Example',
+      'status': 'Upcoming',
+    });
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('planning references'), findsNothing);
+    expect(find.textContaining('2027-02-01'), findsOneWidget);
+  });
+
   testWidgets(
     'Admin training refreshes metrics and opens an event report preview',
     (tester) async {
