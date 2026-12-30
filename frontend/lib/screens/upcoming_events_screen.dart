@@ -782,93 +782,93 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1020),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ConnectionStatusStrip(
-                          connectionState: connState,
-                          dashboardRefreshedAt:
-                              cal?['dashboard_refreshed_at'] as String?,
-                          sourceObservationPeriod:
-                              cal?['source_observation_period'] as String?,
-                          staleWarning: conn['stale_warning'] == true,
-                          detailMessage: _error ?? (conn['message'] as String?),
-                          onRefresh: _manualRefresh,
-                        ),
-                        const SizedBox(height: 8),
-                        KsrtcLimitationBanner(
-                          message: (cal?['ksrtc_unavailable_message'] as String?) ??
-                              kLiveKsrtcUnavailableMessage,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildSearchAndQuickFilters(
-                          theme,
-                          categories,
-                          histYears,
-                          planYears,
-                        ),
-                        if (_error != null && cal != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              'Showing last loaded records. Error: $_error',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: theme.colorScheme.error,
-                                fontWeight: FontWeight.w600,
+              child: NestedScrollView(
+                headerSliverBuilder: (context, _) => [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ConnectionStatusStrip(
+                            connectionState: connState,
+                            dashboardRefreshedAt:
+                                cal?['dashboard_refreshed_at'] as String?,
+                            sourceObservationPeriod:
+                                cal?['source_observation_period'] as String?,
+                            staleWarning: conn['stale_warning'] == true,
+                            detailMessage: _error ?? (conn['message'] as String?),
+                            onRefresh: _manualRefresh,
+                          ),
+                          const SizedBox(height: 8),
+                          KsrtcLimitationBanner(
+                            message:
+                                (cal?['ksrtc_unavailable_message'] as String?) ??
+                                    kLiveKsrtcUnavailableMessage,
+                          ),
+                          const SizedBox(height: 8),
+                          _buildSearchAndQuickFilters(
+                            theme,
+                            categories,
+                            histYears,
+                            planYears,
+                          ),
+                          if (_error != null && cal != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                'Showing last loaded records. Error: $_error',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: theme.colorScheme.error,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                        if (_loading && cal != null)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 6),
-                            child: LinearProgressIndicator(),
-                          ),
-                      ],
+                          if (_loading && cal != null)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 6),
+                              child: LinearProgressIndicator(),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                  Expanded(
-                    child: cal == null && _loading
-                        ? const Center(child: CircularProgressIndicator())
-                        : cal == null && _error != null
-                            ? Center(
-                                child: TextButton.icon(
-                                  onPressed: _loadCalendar,
-                                  icon: const Icon(Icons.refresh),
-                                  label: Text('Could not load events. Retry'),
-                                ),
-                              )
-                            : TabBarView(
-                                children: [
-                                  _buildConfirmedTab(
-                                    theme,
-                                    provider,
-                                    confirmed,
-                                    cal?['empty_confirmed_message'] as String? ??
-                                        kEmptyConfirmedEventsMessage,
-                                    targetYear,
-                                  ),
-                                  _buildEstimatedTab(
-                                    theme,
-                                    provider,
-                                    estimated,
-                                    archived,
-                                    targetYear,
-                                  ),
-                                  _buildHistoricalTab(
-                                    theme,
-                                    historical,
-                                    histYears,
-                                  ),
-                                ],
-                              ),
-                  ),
                 ],
+                body: cal == null && _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : cal == null && _error != null
+                        ? Center(
+                            child: TextButton.icon(
+                              onPressed: _loadCalendar,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Could not load events. Retry'),
+                            ),
+                          )
+                        : TabBarView(
+                            children: [
+                              _buildConfirmedTab(
+                                theme,
+                                provider,
+                                confirmed,
+                                cal?['empty_confirmed_message'] as String? ??
+                                    kEmptyConfirmedEventsMessage,
+                                targetYear,
+                              ),
+                              _buildEstimatedTab(
+                                theme,
+                                provider,
+                                estimated,
+                                archived,
+                                targetYear,
+                              ),
+                              _buildHistoricalTab(
+                                theme,
+                                historical,
+                                histYears,
+                              ),
+                            ],
+                          ),
               ),
             ),
           ),
@@ -1101,7 +1101,7 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
   ) {
     if (items.isEmpty) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
