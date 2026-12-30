@@ -194,6 +194,45 @@
 - `bb383a8` — `frontend/lib/screens/home_dashboard_screen.dart` (compact AppBar & card sizing)
 - `26dd055` — `frontend/test/event_intelligence_test.dart`
 
+## Manager Approval & Transfer Tracking Fixes (`feat/2027-demand-intelligence`)
+
+### Root Causes Fixed & Features Added
+1. **Excessive Blank Space Below AppBar (Fixed):**
+   - Root cause: `TransferApprovalScreen` wrapped `ConstrainedBox` + `SingleChildScrollView` in `Center`, vertically centering the short filter/empty view in the middle of the screen.
+   - Fix: Replaced `Center` with `Align(alignment: Alignment.topCenter, ...)` + `RefreshIndicator` + `SingleChildScrollView(physics: AlwaysScrollableScrollPhysics())` so summary counts and lifecycle filters sit immediately below the AppBar.
+2. **Responsive AppBar Title & Summary Strip:**
+   - Preserved `adaptiveBar(context, ...)` (`bbcd3dc`) with `'Transfer Approvals'` on compact screens (`< 600px`) and `'Manager Approval & Transfer Tracking'` on desktop/web (`>= 600px`).
+   - Added real DB `status_counts` and `total_count` in `GET /api/v2/transfers/` (`PENDING_APPROVAL` includes `PROPOSED`) and interactive compact summary cards + horizontally scrollable theme-aware `ChoiceChip` filters for all 9 lifecycle states with matching DB counts beside each label.
+3. **Distinct States & All-15-Field Transfer Cards:**
+   - Distinct UI states: Loading (`BusLoadingWidget`), Permission error (401/403), Backend connection failure + Retry, Empty DB (`"No transfer proposals available. Run fleet optimization or report a crowd surge to generate transfer recommendations."` + **Run Allocation Engine**, **Report Crowd Surge**, **Refresh Transfers**), and Filter-specific empty (**Show All Transfers** + **Refresh Transfers**).
+   - Enriched `serialize_transfer()` with `buses_requested`, `buses_approved`, `capacity_shortage_buses`, `capacity_shortage_pax`, `provenance`, and `provenance_label` (zero migration required). Cards render 1-column on mobile and 2-column on wide web/desktop with expandable **Approval History**.
+4. **2027 Event Calendar → OR-Tools Transfer Proposals:**
+   - Added `propose_event_transfer()` (`POST /api/v2/event-intelligence/propose-transfer/`, `IsManagerOrAdmin`) linking eligible Harohalli/Ramanagara event forecasts to OR-Tools optimization and `PENDING_APPROVAL` manager approvals (never auto-approved/auto-dispatched, never fabricates proposals on zero shortage, clearly labeled as `AI-Estimated Scenario · Synthetic-Trained Forecast` when estimated).
+   - Added `proposeEventTransfer` in `ApiService` and **Submit Transfer Proposal for Approval** + **Open Transfer Approvals** controls on `EventAnalysisDetailScreen`.
+
+### Verification Results
+- **Backend Django tests (`manage.py test transport`):** Full suite ran 47 tests (`46` passed before the `depot_code` fix; `transport.test_event_intelligence` re-ran **`6/6 OK in 1.899s`** after the fix; 1 PostgreSQL-only concurrency lock test skipped on SQLite). Covers empty/populated `status_counts`, enriched fields, filtered count preservation, HTTP 400 on invalid `DISPATCH` before approval, RBAC 403 for drivers, zero-shortage handling, and `PENDING_APPROVAL` scenario-labeled OR-Tools proposals.
+- **Live API (`http://127.0.0.1:8000`):** Fresh `./dev.sh api` restarted; verified `GET /api/v2/transfers/` returns **`HTTP 200`** with `total_count: 0` and real zero `status_counts`; unauth `POST /api/v2/event-intelligence/propose-transfer/` returns **`HTTP 401`**.
+- **Flutter analysis (`flutter analyze frontend`):** `No issues found!`
+- **Flutter full test suite (`flutter test`):** **`27/27 All tests passed!`** (including new `transfer_approval_screen_test.dart`: top alignment `< 140px`, responsive titles, empty DB & 3 buttons, filter-specific empty, 403 & connection failures, populated 15-field cards, approval history expansion, Light & Dark mode zero overflow at `360x800`, `390x844`, `1280x900`).
+- **Flutter Web build (`flutter build web`):** **`✓ Built build/web`** (43.0s, Wasm dry run succeeded); temporary HTTP server returned `HTTP/1.0 200 OK` (stopped cleanly after check). *Note:* Interactive Chrome DevTools verification could not connect because Chrome remote debugging (`DevToolsActivePort`) is not enabled on this machine.
+- **iOS Simulator (`iPhone 18 Pro`):** Rebuilt `Runner.app` (24.3s), installed, launched, and verified live screenshot (untruncated `Smart Transport AI` AppBar, crisp chips, compact `Simulation Mode` card, zero overflow).
+
+### Individual Commits Pushed (`origin/feat/2027-demand-intelligence`)
+- `b725964` — `backend/transport/workflow_service.py`
+- `dd60ac8` — `backend/transport/operational_views.py`
+- `65b852b` — `backend/transport/event_intelligence.py`
+- `cf22d10` — `backend/transport/event_intelligence_views.py`
+- `6bc5d11` — `backend/transport/urls.py`
+- `b435d80` — `backend/transport/event_intelligence.py` (`depot_code` fix)
+- `0280690` — `backend/transport/test_workflow_notifications_simulation.py`
+- `2d25412` — `backend/transport/test_event_intelligence.py`
+- `cf06ef5` — `frontend/lib/data/services/api_service.dart`
+- `ec9a92b` — `frontend/lib/screens/transfer_approval_screen.dart`
+- `ca64915` — `frontend/lib/screens/event_analysis_detail_screen.dart`
+- `3b83918` — `frontend/test/smart_transport_v2_test.dart`
+- `cdbd543` — `frontend/test/transfer_approval_screen_test.dart`
+
 ## 2026-12-31 — Flutter responsive layout audit
 
 The audit covered 30 screen variants in 29 files. Fixed horizontal rows, rigid card heights, narrow dropdowns, crowded toolbars and controls that consumed the available height in landscape. Dashboard cards grow with content. Filters and results scroll together on short screens. The occupancy display retains 124% for 62 of 50 passengers and caps only the progress bar. Forecast and crowd choices display readable labels and keep API values. Transfer event selection supports search. Crowd connection details remain available in diagnostics.
