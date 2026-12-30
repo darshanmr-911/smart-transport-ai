@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:smart_transport_ai/core/theme/app_theme.dart';
 import 'package:smart_transport_ai/core/widgets/provenance_banner.dart';
 import 'package:smart_transport_ai/data/services/api_service.dart';
 import 'package:smart_transport_ai/providers/transport_provider.dart';
 import 'package:smart_transport_ai/screens/event_analysis_detail_screen.dart';
+import 'package:smart_transport_ai/screens/home_dashboard_screen.dart';
 import 'package:smart_transport_ai/screens/upcoming_events_screen.dart';
 
 class _AdminProvider extends TransportProvider {
@@ -36,10 +38,27 @@ class _StubEventApi extends ApiService {
       'empty_confirmed_message': kEmptyConfirmedEventsMessage,
       'estimated_disclaimer': kAiEstimatedDisclaimer,
       'ksrtc_unavailable_message': kLiveKsrtcUnavailableMessage,
+      'timestamps': {
+        'historical_observation_period': '2025-04-01 to 2026-12-31',
+        'dataset_imported_at': '2026-12-30T17:45:00+05:30',
+        'model_trained_at': '2026-12-30T17:50:00+05:30',
+        'last_event_verified_at': '2026-11-21T10:00:00+05:30',
+        'last_external_sync_at': null,
+        'ui_refreshed_at': '2026-12-30T18:00:00+05:30',
+      },
       'connection_status': {
-        'connection_status': 'DATA_UNAVAILABLE',
-        'stale_warning': true,
-        'message': 'Automatic external verification is unavailable.',
+        'connection_status': 'LOCAL_AVAILABLE',
+        'local_database_available': true,
+        'local_event_count': 2,
+        'imported_workbook_available': true,
+        'backend_api_connected': true,
+        'external_verification_available': false,
+        'live_ksrtc_connected': false,
+        'stale_warning': false,
+        'message': 'Event calendar available — external verification unavailable.',
+        'technical_detail':
+            'External verification feed (EVENT_FEED_JSON_URL) is not configured.',
+        'recent_history': const <Map<String, dynamic>>[],
       },
       'available_filters': {
         'categories': ['Festival', 'National'],
@@ -252,17 +271,25 @@ class _StubEventApi extends ApiService {
 
 void main() {
   testWidgets(
-    'UpcomingEventsScreen shows 3 tabs, exact warnings, filters, Add Event, and no overflow at 360x800 & 1280x900',
+    'UpcomingEventsScreen shows 3 tabs, LOCAL_AVAILABLE compact bar, Data Info & Audit dialog, readable chips, filters, and no overflow in Light & Dark',
     (tester) async {
-      for (final size in [const Size(360, 800), const Size(1280, 900)]) {
+      final matrix = [
+        (const Size(360, 800), AppTheme.lightTheme()),
+        (const Size(390, 844), AppTheme.darkTheme()),
+        (const Size(1280, 900), AppTheme.lightTheme()),
+      ];
+      for (final (size, theme) in matrix) {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1.0;
         final api = _StubEventApi();
         await tester.pumpWidget(
           ChangeNotifierProvider<TransportProvider>(
-            key: ValueKey(size),
+            key: ValueKey('${size.width}-${theme.brightness}'),
             create: (_) => _AdminProvider(api),
-            child: const MaterialApp(home: UpcomingEventsScreen()),
+            child: MaterialApp(
+              theme: theme,
+              home: const UpcomingEventsScreen(),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -271,11 +298,18 @@ void main() {
         expect(find.text('AI-Estimated 2027 (2)'), findsOneWidget);
         expect(find.text('Historical (2025–2026) (1)'), findsOneWidget);
         expect(find.text('All Depots (2)'), findsOneWidget);
-        expect(find.text('Harohalli Depot (2)'), findsOneWidget);
-        expect(find.text('Ramanagara Depot (1)'), findsOneWidget);
+        expect(find.text('Harohalli (2)'), findsOneWidget);
+        expect(find.text('Ramanagara (1)'), findsOneWidget);
         expect(find.text('All Months'), findsOneWidget);
-        expect(find.text(kLiveKsrtcUnavailableMessage), findsOneWidget);
-        expect(find.textContaining('Ramanagara Row 29'), findsOneWidget);
+        expect(find.text('January (0)'), findsOneWidget);
+        expect(
+          find.text('Event calendar available — external verification unavailable.'),
+          findsOneWidget,
+        );
+        expect(find.text('Data unavailable'), findsNothing);
+        expect(find.text('Stale source'), findsNothing);
+        expect(find.textContaining('EVENT_FEED_JSON_URL'), findsNothing);
+        expect(find.textContaining('Ramanagara Row 29'), findsNothing);
         expect(find.text('Add Event'), findsOneWidget);
         if (find.text(kEmptyConfirmedEventsMessage).evaluate().isEmpty) {
           await tester.drag(find.byType(NestedScrollView), const Offset(0, -450));
@@ -283,12 +317,33 @@ void main() {
         }
         expect(find.text(kEmptyConfirmedEventsMessage), findsOneWidget);
 
-        // Switch to AI-Estimated tab (scroll tab bar into view on 360px phones)
+        // Open Data Info & Audit dialog and verify expandable Row 29 & technical diagnostics
+        final infoBtn = find.text('Data Info & Audit (1)');
+        await tester.ensureVisible(infoBtn);
+        await tester.tap(infoBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('Data Status & Provenance'), findsOneWidget);
+        expect(find.text(kLiveKsrtcUnavailableMessage), findsOneWidget);
+        expect(find.text('Local Database'), findsOneWidget);
+        expect(find.text('External Verification'), findsOneWidget);
+        final discTile = find.text('Data Audit Discrepancies (1)');
+        await tester.ensureVisible(discTile);
+        await tester.tap(discTile);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Ramanagara · Row 29'), findsOneWidget);
+        final diagTile = find.text('Administrator Technical Diagnostics');
+        await tester.ensureVisible(diagTile);
+        await tester.tap(diagTile);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('EVENT_FEED_JSON_URL'), findsOneWidget);
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+
+        // Switch to AI-Estimated tab (scroll tab bar into view on narrow phones)
         final estTab = find.text('AI-Estimated 2027 (2)');
         await tester.ensureVisible(estTab);
         await tester.tap(estTab);
         await tester.pumpAndSettle();
-        // On 360x800, scroll NestedScrollView down only enough to show the month header
         if (find.text('November 2027 (1)').evaluate().isEmpty) {
           await tester.drag(find.byType(NestedScrollView), const Offset(0, -300));
           await tester.pumpAndSettle();
@@ -303,7 +358,7 @@ void main() {
         expect(find.text('Events Awaiting Official Announcement (1)'), findsOneWidget);
         expect(find.text('Awaiting Official Announcement'), findsWidgets);
 
-        // Switch to Historical tab
+        // Switch to Historical tab (Row 29 discrepancy remains preserved on card)
         final histTab = find.text('Historical (2025–2026) (1)');
         await tester.ensureVisible(histTab);
         await tester.tap(histTab);
@@ -313,21 +368,52 @@ void main() {
         expect(find.textContaining('Ramanagara (Row 29)'), findsOneWidget);
         expect(find.text('2025'), findsWidgets);
 
-        // Scroll back to header if needed, then verify sort triggers backend query
-        if (find.text('Sort: Date').evaluate().isEmpty) {
+        // Verify depot filter & sort trigger backend queries
+        if (find.text('Harohalli (2)').evaluate().isEmpty) {
           await tester.drag(find.byType(NestedScrollView), const Offset(0, 800));
           await tester.pumpAndSettle();
         }
-        var sortBtn = find.text('Sort: Date');
-        if (tester.getCenter(sortBtn).dy > size.height - 40) {
-          await tester.drag(find.byType(NestedScrollView), const Offset(0, -180));
-          await tester.pumpAndSettle();
-          sortBtn = find.text('Sort: Date');
-        }
+        final hrhChip = find.text('Harohalli (2)');
+        await tester.ensureVisible(hrhChip);
+        await tester.tap(hrhChip);
+        await tester.pumpAndSettle();
+        expect(api.calendarQueries.last['depot'], 'HRH');
+
+        final sortBtn = find.text('Sort: Date');
         await tester.ensureVisible(sortBtn);
         await tester.tap(sortBtn);
         await tester.pumpAndSettle();
         expect(api.calendarQueries.last['sort'], 'demand');
+        expect(tester.takeException(), isNull);
+      }
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    },
+  );
+
+  testWidgets(
+    'HomeDashboardScreen has zero RenderFlex overflow at 360x800 and 390x844 in Light & Dark modes',
+    (tester) async {
+      for (final (size, theme) in [
+        (const Size(360, 800), AppTheme.lightTheme()),
+        (const Size(390, 844), AppTheme.darkTheme()),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        await tester.pumpWidget(
+          ChangeNotifierProvider<TransportProvider>(
+            key: ValueKey('dash-${size.width}-${theme.brightness}'),
+            create: (_) => _AdminProvider(_StubEventApi()),
+            child: MaterialApp(
+              theme: theme,
+              home: const HomeDashboardScreen(),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+        expect(find.text('Simulation Mode'), findsOneWidget);
+        expect(find.text('View Data Information'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
       addTearDown(tester.view.resetPhysicalSize);
