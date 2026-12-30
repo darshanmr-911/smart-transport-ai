@@ -34,6 +34,7 @@ from .annual_calendar import get_monthly_demand_context, serialize_canonical_eve
 from .models import (
     AnnualCalendarImport,
     AuditLog,
+    Bus,
     CanonicalCalendarEvent,
     EventFeedSyncLog,
     EventReview,
@@ -819,8 +820,13 @@ def _matches_filters(
 
     if year is not None and sd is not None and sd.year != year:
         return False
-    if month is not None and sd is not None and sd.month != month:
-        return False
+    if month is not None and sd is not None:
+        ref_year = year or sd.year
+        m_start = date(ref_year, month, 1)
+        m_end = date(ref_year, month, calendar.monthrange(ref_year, month)[1])
+        end_eff = ed or sd
+        if not (sd <= m_end and end_eff >= m_start):
+            return False
     if filter_start is not None and (ed is None or ed < filter_start):
         return False
     if filter_end is not None and (sd is None or sd > filter_end):
@@ -1310,6 +1316,46 @@ def _build_canonical_event_calendar(
         else None
     )
 
+    # Compute per-month (1..12) and per-depot counts across active 2027 planning events
+    active_planning_events = [*confirmed_upcoming, *ai_estimated]
+    depot_counts = {
+        "ALL": len(active_planning_events) + len(awaiting_announcement),
+        "HRH": sum(1 for e in (*active_planning_events, *awaiting_announcement) if "HRH" in (e.get("depots") or [])),
+        "RMN": sum(1 for e in (*active_planning_events, *awaiting_announcement) if "RMN" in (e.get("depots") or [])),
+        "BOTH": sum(
+            1 for e in (*active_planning_events, *awaiting_announcement)
+            if {"HRH", "RMN"}.issubset(set(e.get("depots") or []))
+        ),
+    }
+    month_counts: dict[str, dict[str, int]] = {}
+    for m in range(1, 13):
+        m_start = date(plan_year, m, 1)
+        m_end = date(plan_year, m, calendar.monthrange(plan_year, m)[1])
+        m_conf = 0
+        m_est = 0
+        m_hrh = 0
+        m_rmn = 0
+        for ev in active_planning_events:
+            sd = _safe_date(ev.get("start_date") or ev.get("estimated_start"))
+            ed = _safe_date(ev.get("end_date") or ev.get("estimated_end")) or sd
+            if sd and ed and sd <= m_end and ed >= m_start:
+                if ev.get("is_verified"):
+                    m_conf += 1
+                else:
+                    m_est += 1
+                deps = set(ev.get("depots") or [])
+                if "HRH" in deps:
+                    m_hrh += 1
+                if "RMN" in deps:
+                    m_rmn += 1
+        month_counts[str(m)] = {
+            "total": m_conf + m_est,
+            "confirmed": m_conf,
+            "estimated": m_est,
+            "hrh": m_hrh,
+            "rmn": m_rmn,
+        }
+
     return {
         "as_of_date_ist": today.isoformat(),
         "dashboard_refreshed_at": ist_now().isoformat(),
@@ -1327,6 +1373,8 @@ def _build_canonical_event_calendar(
         "provenance_definitions": PROVENANCE_DEFINITIONS,
         "connection_status": get_feed_status(),
         "annual_calendar_summary": annual_summary,
+        "month_counts": month_counts,
+        "depot_counts": depot_counts,
         "counts": {
             "confirmed_upcoming": len(confirmed_upcoming),
             "ai_estimated_total": len(ai_estimated) + len(awaiting_announcement),
@@ -1379,6 +1427,34 @@ def _safe_capacity_metrics(
     return capacity(safe_demand, safe_trips, safe_seats, max(0, available_buses), minutes, duration, max(0, turnaround))
 
 
+def _depot_available_buses(depot_code: str) -> int:
+    name = DEPOTS.get(depot_code)
+    if not name:
+        return 0
+    return Bus.objects.filter(
+        current_depot__name__iexact=name,
+        is_simulation=False,
+        status__in=["AVAILABLE", "OPERATING"],
+    ).count()
+
+
+def _compact_depot_summary(res: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "depot": res.get("depot"),
+        "depot_name": DEPOTS.get(str(res.get("depot")), res.get("depot")),
+        "normal_daily_demand": res.get("normal_daily_demand"),
+        "predicted_event_daily_demand": res.get("predicted_event_daily_demand"),
+        "additional_expected_passengers": res.get("additional_expected_passengers"),
+        "demand_surge_pct": res.get("demand_surge_pct"),
+        "available_buses": res.get("available_buses", 0),
+        "existing_service_capacity": res.get("existing_service_capacity"),
+        "estimated_passenger_shortage": res.get("estimated_passenger_shortage"),
+        "recommended_additional_trips": res.get("recommended_additional_trips"),
+        "recommended_additional_buses": res.get("recommended_additional_buses"),
+        "top_routes": (res.get("schedule_recommendations") or [])[:3],
+    }
+
+
 def build_event_analysis_and_prediction(
     *,
     series: str | None = None,
@@ -1392,6 +1468,7 @@ def build_event_analysis_and_prediction(
     turnaround: int = 10,
     lead: int = 60,
     available_buses: int = 0,
+    include_depot_breakdown: bool = True,
 ) -> dict[str, Any]:
     """Generate full Event Analysis & explainable AI Passenger Demand Forecast reusing trained models."""
     depot_code = str(depot or "HRH").strip().upper()
@@ -1442,8 +1519,26 @@ def build_event_analysis_and_prediction(
                 duration=duration,
                 turnaround=turnaround,
                 lead=lead,
-                available_buses=available_buses,
+                available_buses=available_buses or _depot_available_buses(depot_code),
+                include_depot_breakdown=False,
             )
+            depot_breakdown = {}
+            if include_depot_breakdown and len(cev.depots_json or []) > 1:
+                for d_code in ("HRH", "RMN"):
+                    if d_code in (cev.depots_json or []):
+                        sub = build_event_analysis_and_prediction(
+                            series=cev.linked_event_master_series,
+                            depot=d_code,
+                            start_date=sd.isoformat(),
+                            end_date=ed.isoformat(),
+                            minutes=minutes,
+                            duration=duration,
+                            turnaround=turnaround,
+                            lead=lead,
+                            available_buses=_depot_available_buses(d_code),
+                            include_depot_breakdown=False,
+                        )
+                        depot_breakdown[d_code] = _compact_depot_summary(sub)
             base_res.update({
                 "canonical_event_id": cev.id,
                 "event_name": cev.canonical_name,
@@ -1456,7 +1551,9 @@ def build_event_analysis_and_prediction(
                 "information_source": cev.verification_source,
                 "source_url": cev.verification_url,
                 "disclaimer": None if is_confirmed else ESTIMATED_DISCLAIMER,
+                "available_buses": available_buses or _depot_available_buses(depot_code),
                 "monthly_historical_context": monthly_ctx,
+                "depot_breakdown": depot_breakdown,
             })
             return base_res
 
@@ -1557,12 +1654,35 @@ def build_event_analysis_and_prediction(
             "predicted_shakthi_passengers": pred_shakthi,
             "predicted_non_shakthi_passengers": pred_paid,
             "existing_service_capacity": existing_cap,
+            "available_buses": available_buses or _depot_available_buses(depot_code),
             "estimated_passenger_shortage": unserved,
             "recommended_additional_trips": extra_trips,
             "recommended_additional_buses": extra_buses,
             "schedule_recommendations": recs,
             "inter_depot_transfers": transfer_preview,
             "monthly_historical_context": monthly_ctx,
+            "depot_breakdown": (
+                {
+                    d_code: _compact_depot_summary(
+                        build_event_analysis_and_prediction(
+                            canonical_event_id=cev.id,
+                            depot=d_code,
+                            start_date=sd.isoformat(),
+                            end_date=sd.isoformat(),
+                            minutes=minutes,
+                            duration=duration,
+                            turnaround=turnaround,
+                            lead=lead,
+                            available_buses=_depot_available_buses(d_code),
+                            include_depot_breakdown=False,
+                        )
+                    )
+                    for d_code in ("HRH", "RMN")
+                    if d_code in (cev.depots_json or [])
+                }
+                if include_depot_breakdown and len(cev.depots_json or []) > 1
+                else {}
+            ),
             "explanation": (
                 "No direct 2_Event_Master surge window is linked to this event; displaying the "
                 "trained non-event baseline forecast for the selected date with no fabricated event multiplier."
@@ -1691,6 +1811,7 @@ def build_event_analysis_and_prediction(
             "predicted_shakthi_passengers": pred_shakthi,
             "predicted_non_shakthi_passengers": pred_paid,
             "existing_service_capacity": existing_cap,
+            "available_buses": available_buses or _depot_available_buses(depot_code),
             "estimated_passenger_shortage": max(0, pred_daily - existing_cap),
             "recommended_additional_trips": raw_plan["capacity_summary"]["additional_trips"],
             "recommended_additional_buses": raw_plan["capacity_summary"]["additional_buses"],
