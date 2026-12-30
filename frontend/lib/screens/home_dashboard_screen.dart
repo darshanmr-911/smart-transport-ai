@@ -10,6 +10,7 @@ import '../core/widgets/animated_counter_text.dart';
 import '../core/widgets/app_logo.dart';
 import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
+import '../core/widgets/provenance_banner.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
 
@@ -244,6 +245,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _staggerController;
   Timer? _poll;
+  String? _lastRefreshedAt;
+  Object? _lastDashboardRef;
 
   @override
   void initState() {
@@ -579,7 +582,53 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                             0,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
+                    Builder(
+                      builder: (_) {
+                        if (dashboard != null &&
+                            !identical(dashboard, _lastDashboardRef)) {
+                          _lastDashboardRef = dashboard;
+                          _lastRefreshedAt = DateTime.now().toIso8601String();
+                        }
+                        final connState = provider.isLoadingDashboard
+                            ? 'UPDATING'
+                            : (provider.dashboardError != null &&
+                                    dashboard == null
+                                ? 'DISCONNECTED'
+                                : (provider.dashboardError != null
+                                    ? 'STALE_DATA'
+                                    : 'SIMULATION_MODE'));
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ConnectionStatusStrip(
+                              connectionState: connState,
+                              dashboardRefreshedAt: _lastRefreshedAt,
+                              sourceObservationPeriod:
+                                  dashboard?['month_label'] as String?,
+                              staleWarning: provider.dashboardError != null &&
+                                  dashboard != null,
+                              onRefresh: provider.isLoadingDashboard
+                                  ? null
+                                  : provider.refreshDashboard,
+                            ),
+                            const SizedBox(height: 6),
+                            const KsrtcLimitationBanner(),
+                            const SizedBox(height: 6),
+                            const Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                ProvenanceChip(provenance: 'HISTORICAL_DATA'),
+                                ProvenanceChip(provenance: 'AI_PREDICTION'),
+                                ProvenanceChip(provenance: 'SIMULATED_DATA'),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 10),
                     provider.dashboardError != null && dashboard == null
                         ? _BackendConnectionBanner(
                             error: provider.dashboardError!,
