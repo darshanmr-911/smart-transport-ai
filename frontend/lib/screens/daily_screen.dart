@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/transport_provider.dart';
+import 'daily_reports.dart';
 
 class DailyScreen extends StatefulWidget {
   const DailyScreen({super.key});
@@ -102,6 +103,10 @@ class _DailyScreenState extends State<DailyScreen> {
       subtitle: Text("${e['start']} – ${e['end']} · ${e['status']}"),
       children: [
         Text("${e['location']} · ${e['category']} · ${e['id']}"),
+        if (e['event_daily'] != null)
+          Text(
+            "Daily mean · week before ${e['before']?.round() ?? '—'} · event ${e['event_daily'].round()} · week after ${e['after']?.round() ?? '—'}",
+          ),
         if (normal == null || actual == null)
           const Text('Insufficient matching daily records')
         else ...[
@@ -324,7 +329,47 @@ class _DailyScreenState extends State<DailyScreen> {
                 ),
               ],
             ),
+            DailyReports(key: ValueKey(active['version']), end: active['end']),
             planner(data['routes']),
+            if (active['backtest'] != null)
+              ExpansionTile(
+                title: const Text('Held-out synthetic demand vs forecast'),
+                children: [
+                  for (final depot in ['HRH', 'RMN'])
+                    ExpansionTile(
+                      title: Text(depot),
+                      children: [
+                        for (final b in active['backtest'])
+                          if (b['depot'] == depot)
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    "${b['date']} · Synthetic ${b['total']} · Predicted ${b['predicted']}",
+                                  ),
+                                  for (final k in ['total', 'predicted'])
+                                    LinearProgressIndicator(
+                                      color: k == 'total'
+                                          ? Colors.teal
+                                          : Colors.orange,
+                                      value:
+                                          b[k] /
+                                          max(
+                                            1,
+                                            max(
+                                              b['total'] as int,
+                                              b['predicted'] as int,
+                                            ),
+                                          ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                      ],
+                    ),
+                ],
+              ),
             const Divider(),
             const Text(
               'Event calendar · IST',
@@ -341,27 +386,6 @@ class _DailyScreenState extends State<DailyScreen> {
             ),
             for (final e in active['events'])
               if (e.values.join(' ').toLowerCase().contains(filter)) event(e),
-            Wrap(
-              children: [
-                for (final kind in ['events', 'training'])
-                  for (final fmt in ['pdf', 'xlsx'])
-                    TextButton(
-                      onPressed: busy == null
-                          ? () => run('Downloading', () async {
-                              final bytes = await provider.api.dailyReport(
-                                kind,
-                                fmt,
-                              );
-                              await FilePicker.saveFile(
-                                fileName: '$kind.$fmt',
-                                bytes: bytes,
-                              );
-                            })
-                          : null,
-                      child: Text('All $kind · $fmt'),
-                    ),
-              ],
-            ),
           ],
         ],
       ),
