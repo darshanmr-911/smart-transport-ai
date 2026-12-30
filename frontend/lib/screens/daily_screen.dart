@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/transport_provider.dart';
 import 'daily_reports.dart';
+import 'event_references.dart';
 
 class DailyScreen extends StatefulWidget {
   const DailyScreen({super.key});
@@ -383,6 +384,11 @@ class _DailyScreenState extends State<DailyScreen> {
                 labelText: 'Filter by YYYY-MM, event, depot code or status',
               ),
               onChanged: (v) => setState(() => filter = v.toLowerCase()),
+            ),
+            EventReferences(
+              events: active['events'],
+              year: DateTime.parse(active['end']).year + 1,
+              filter: filter,
             ),
             for (final e in active['events'])
               if (e.values.join(' ').toLowerCase().contains(filter)) event(e),
