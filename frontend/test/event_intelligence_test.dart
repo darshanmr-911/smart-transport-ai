@@ -49,6 +49,11 @@ class _StubEventApi extends ApiService {
         'routes': ['101'],
       },
       'confirmed_upcoming': const <Map<String, dynamic>>[],
+      'depot_counts': {'ALL': 2, 'HRH': 2, 'RMN': 1, 'BOTH': 1},
+      'month_counts': {
+        for (var m = 1; m <= 12; m++)
+          '$m': {'total': m == 11 ? 1 : 0, 'confirmed': 0, 'estimated': m == 11 ? 1 : 0, 'hrh': m == 11 ? 1 : 0, 'rmn': m == 11 ? 1 : 0},
+      },
       'annual_calendar_summary': {
         'monthly_entries_count': 48,
         'extracted_events_count': 144,
@@ -176,9 +181,36 @@ class _StubEventApi extends ApiService {
       'predicted_shakthi_passengers': 900,
       'predicted_non_shakthi_passengers': 780,
       'existing_service_capacity': 1400,
+      'available_buses': 18,
       'estimated_passenger_shortage': 280,
       'recommended_additional_trips': 6,
       'recommended_additional_buses': 1,
+      'depot_breakdown': {
+        'HRH': {
+          'depot': 'HRH',
+          'depot_name': 'Harohalli',
+          'normal_daily_demand': 1200,
+          'predicted_event_daily_demand': 1680,
+          'demand_surge_pct': 40.0,
+          'available_buses': 18,
+          'existing_service_capacity': 1400,
+          'estimated_passenger_shortage': 280,
+          'recommended_additional_trips': 6,
+          'recommended_additional_buses': 1,
+        },
+        'RMN': {
+          'depot': 'RMN',
+          'depot_name': 'Ramanagara',
+          'normal_daily_demand': 2100,
+          'predicted_event_daily_demand': 2730,
+          'demand_surge_pct': 30.0,
+          'available_buses': 25,
+          'existing_service_capacity': 2400,
+          'estimated_passenger_shortage': 330,
+          'recommended_additional_trips': 7,
+          'recommended_additional_buses': 2,
+        },
+      },
       'inter_depot_transfers': {'allocations': [], 'shortage': 0},
       'monthly_historical_context': [
         {
@@ -238,11 +270,15 @@ void main() {
         expect(find.text('Confirmed Upcoming (0)'), findsOneWidget);
         expect(find.text('AI-Estimated 2027 (2)'), findsOneWidget);
         expect(find.text('Historical (2025–2026) (1)'), findsOneWidget);
+        expect(find.text('All Depots (2)'), findsOneWidget);
+        expect(find.text('Harohalli Depot (2)'), findsOneWidget);
+        expect(find.text('Ramanagara Depot (1)'), findsOneWidget);
+        expect(find.text('All Months'), findsOneWidget);
         expect(find.text(kLiveKsrtcUnavailableMessage), findsOneWidget);
         expect(find.textContaining('Ramanagara Row 29'), findsOneWidget);
         expect(find.text('Add Event'), findsOneWidget);
         if (find.text(kEmptyConfirmedEventsMessage).evaluate().isEmpty) {
-          await tester.drag(find.byType(NestedScrollView), const Offset(0, -350));
+          await tester.drag(find.byType(NestedScrollView), const Offset(0, -450));
           await tester.pumpAndSettle();
         }
         expect(find.text(kEmptyConfirmedEventsMessage), findsOneWidget);
@@ -252,9 +288,12 @@ void main() {
         await tester.ensureVisible(estTab);
         await tester.tap(estTab);
         await tester.pumpAndSettle();
-        // On 360x800, scroll NestedScrollView down so cards below the header are built
-        await tester.drag(find.byType(NestedScrollView), const Offset(0, -500));
-        await tester.pumpAndSettle();
+        // On 360x800, scroll NestedScrollView down only enough to show the month header
+        if (find.text('November 2027 (1)').evaluate().isEmpty) {
+          await tester.drag(find.byType(NestedScrollView), const Offset(0, -300));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('November 2027 (1)'), findsOneWidget);
         expect(find.text(kAiEstimatedDisclaimer), findsWidgets);
         expect(find.text('Kannada Rajyotsava'), findsOneWidget);
         if (find.text('Events Awaiting Official Announcement (1)').evaluate().isEmpty) {
@@ -279,7 +318,12 @@ void main() {
           await tester.drag(find.byType(NestedScrollView), const Offset(0, 800));
           await tester.pumpAndSettle();
         }
-        final sortBtn = find.text('Sort: Date');
+        var sortBtn = find.text('Sort: Date');
+        if (tester.getCenter(sortBtn).dy > size.height - 40) {
+          await tester.drag(find.byType(NestedScrollView), const Offset(0, -180));
+          await tester.pumpAndSettle();
+          sortBtn = find.text('Sort: Date');
+        }
         await tester.ensureVisible(sortBtn);
         await tester.tap(sortBtn);
         await tester.pumpAndSettle();
@@ -317,10 +361,17 @@ void main() {
       expect(find.text('Scenario Estimate'), findsOneWidget);
       expect(find.text('Pick Hypothetical Date'), findsOneWidget);
       expect(find.text('Normal vs Event-Day Demand Comparison'), findsOneWidget);
+      expect(find.text('Available Buses'), findsWidgets);
       expect(find.text('Extra Trips'), findsOneWidget);
       expect(find.text('+6'), findsOneWidget);
       expect(find.text('Extra Physical Buses'), findsOneWidget);
       expect(find.text('+1'), findsWidgets);
+      expect(
+        find.text('Depot-Wise Prediction Breakdown (Harohalli vs Ramanagara)'),
+        findsOneWidget,
+      );
+      expect(find.text('Harohalli Depot (HRH)'), findsOneWidget);
+      expect(find.text('Ramanagara Depot (RMN)'), findsOneWidget);
       expect(find.text('Generate Prediction'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Monthly Historical Demand Context'),
