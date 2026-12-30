@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -97,7 +99,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
       if (!preserveErrors) _error = null;
     });
     try {
-      final data = await api.fetchEventIntelligenceCalendar(_buildQueryParams());
+      final data = await api.fetchEventIntelligenceCalendar(
+        _buildQueryParams(),
+      );
       if (!mounted) return;
       setState(() {
         _calendar = data;
@@ -123,9 +127,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
       if (provider.isManagerOrAdmin) {
         final res = await provider.api.refreshEventIntelligenceFeed();
         if (mounted && (res['message'] as String?)?.isNotEmpty == true) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${res['message']}')),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('${res['message']}')));
         }
       }
     } catch (e) {
@@ -211,9 +214,14 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
   Future<void> _openCanonicalEditDialog(Map<String, dynamic> item) async {
     final api = context.read<TransportProvider>().api;
     final formKey = GlobalKey<FormState>();
-    String status = '${item['verification_status'] ?? 'ESTIMATED'}'.toUpperCase();
-    if (!const ['CONFIRMED', 'ESTIMATED', 'AWAITING_ANNOUNCEMENT', 'CANCELLED']
-        .contains(status)) {
+    String status = '${item['verification_status'] ?? 'ESTIMATED'}'
+        .toUpperCase();
+    if (!const [
+      'CONFIRMED',
+      'ESTIMATED',
+      'AWAITING_ANNOUNCEMENT',
+      'CANCELLED',
+    ].contains(status)) {
       status = 'ESTIMATED';
     }
     final startCtrl = TextEditingController(
@@ -263,14 +271,17 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Verification Status',
                     ),
-                    items: const [
-                      'CONFIRMED',
-                      'ESTIMATED',
-                      'AWAITING_ANNOUNCEMENT',
-                      'CANCELLED',
-                    ]
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                        .toList(),
+                    items:
+                        const [
+                              'CONFIRMED',
+                              'ESTIMATED',
+                              'AWAITING_ANNOUNCEMENT',
+                              'CANCELLED',
+                            ]
+                            .map(
+                              (s) => DropdownMenuItem(value: s, child: Text(s)),
+                            )
+                            .toList(),
                     onChanged: (v) {
                       if (v != null) setModalState(() => status = v);
                     },
@@ -287,7 +298,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                         return 'Required for CONFIRMED';
                       }
                       if (txt.isNotEmpty &&
-                          (DateTime.tryParse(txt) == null || txt.length != 10)) {
+                          (DateTime.tryParse(txt) == null ||
+                              txt.length != 10)) {
                         return 'Use YYYY-MM-DD';
                       }
                       return null;
@@ -356,7 +368,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Official Verification Source',
                     ),
-                    validator: (v) => (status == 'CONFIRMED' &&
+                    validator: (v) =>
+                        (status == 'CONFIRMED' &&
                             (v == null || v.trim().isEmpty))
                         ? 'Source required for CONFIRMED'
                         : null,
@@ -418,13 +431,14 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                           (item['id'] as num).toInt(),
                           {
                             'verification_status': status,
-                            'confirmed_start_date': startCtrl.text.trim().isEmpty
+                            'confirmed_start_date':
+                                startCtrl.text.trim().isEmpty
                                 ? null
                                 : startCtrl.text.trim(),
                             'confirmed_end_date': endCtrl.text.trim().isEmpty
                                 ? (startCtrl.text.trim().isEmpty
-                                    ? null
-                                    : startCtrl.text.trim())
+                                      ? null
+                                      : startCtrl.text.trim())
                                 : endCtrl.text.trim(),
                             'location_name': locationCtrl.text.trim(),
                             'depots': selectedDepots.toList(),
@@ -462,10 +476,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
   ) async {
     final api = context.read<TransportProvider>().api;
     try {
-      await api.updateCanonicalCalendarEvent(
-        (item['id'] as num).toInt(),
-        {'is_archived': archive},
-      );
+      await api.updateCanonicalCalendarEvent((item['id'] as num).toInt(), {
+        'is_archived': archive,
+      });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -479,9 +492,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
       await _loadCalendar();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Failed: $e')));
     }
   }
 
@@ -494,7 +506,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     final formKey = GlobalKey<FormState>();
     String verification = latest?['verification'] as String? ?? 'Confirmed';
     final startCtrl = TextEditingController(
-      text: (latest?['start'] ?? item['start_date'] ?? '$year-01-15').toString(),
+      text: (latest?['start'] ?? item['start_date'] ?? '$year-01-15')
+          .toString(),
     );
     final endCtrl = TextEditingController(
       text: (latest?['end'] ?? item['end_date'] ?? '$year-01-15').toString(),
@@ -528,14 +541,17 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Verification Status',
                     ),
-                    items: const [
-                      'Confirmed',
-                      'Tentative',
-                      'Unconfirmed',
-                      'Cancelled',
-                    ]
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                        .toList(),
+                    items:
+                        const [
+                              'Confirmed',
+                              'Tentative',
+                              'Unconfirmed',
+                              'Cancelled',
+                            ]
+                            .map(
+                              (s) => DropdownMenuItem(value: s, child: Text(s)),
+                            )
+                            .toList(),
                     onChanged: (val) {
                       if (val != null) setModalState(() => verification = val);
                     },
@@ -699,10 +715,15 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     final urlCtrl = TextEditingController(
       text: (existing?['source_url'] ?? '').toString(),
     );
-    String verification =
-        (existing?['verification_status'] ?? 'UNCONFIRMED').toString().toUpperCase();
-    if (!const ['UNCONFIRMED', 'TENTATIVE', 'CONFIRMED', 'CANCELLED']
-        .contains(verification)) {
+    String verification = (existing?['verification_status'] ?? 'UNCONFIRMED')
+        .toString()
+        .toUpperCase();
+    if (!const [
+      'UNCONFIRMED',
+      'TENTATIVE',
+      'CONFIRMED',
+      'CANCELLED',
+    ].contains(verification)) {
       verification = 'UNCONFIRMED';
     }
     final selectedDepots = <String>{
@@ -726,7 +747,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                 children: [
                   TextFormField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Event Name *'),
+                    decoration: const InputDecoration(
+                      labelText: 'Event Name *',
+                    ),
                     validator: (v) =>
                         (v == null || v.trim().isEmpty) ? 'Required' : null,
                   ),
@@ -759,7 +782,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                         return 'Required for CONFIRMED';
                       }
                       if (txt.isNotEmpty &&
-                          (DateTime.tryParse(txt) == null || txt.length != 10)) {
+                          (DateTime.tryParse(txt) == null ||
+                              txt.length != 10)) {
                         return 'Use YYYY-MM-DD';
                       }
                       return null;
@@ -774,7 +798,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                     validator: (v) {
                       final txt = (v ?? '').trim();
                       if (txt.isNotEmpty &&
-                          (DateTime.tryParse(txt) == null || txt.length != 10)) {
+                          (DateTime.tryParse(txt) == null ||
+                              txt.length != 10)) {
                         return 'Use YYYY-MM-DD';
                       }
                       return null;
@@ -846,14 +871,17 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Verification Status',
                     ),
-                    items: const [
-                      'UNCONFIRMED',
-                      'TENTATIVE',
-                      'CONFIRMED',
-                      'CANCELLED',
-                    ]
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                        .toList(),
+                    items:
+                        const [
+                              'UNCONFIRMED',
+                              'TENTATIVE',
+                              'CONFIRMED',
+                              'CANCELLED',
+                            ]
+                            .map(
+                              (s) => DropdownMenuItem(value: s, child: Text(s)),
+                            )
+                            .toList(),
                     onChanged: (v) {
                       if (v != null) setModalState(() => verification = v);
                     },
@@ -931,8 +959,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                             : startCtrl.text.trim(),
                         'end_date': endCtrl.text.trim().isEmpty
                             ? (startCtrl.text.trim().isEmpty
-                                ? null
-                                : startCtrl.text.trim())
+                                  ? null
+                                  : startCtrl.text.trim())
                             : endCtrl.text.trim(),
                         'depots': selectedDepots.toList(),
                         'routes': routesCtrl.text
@@ -942,8 +970,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                             .toList(),
                         'estimated_attendance':
                             attendanceCtrl.text.trim().isEmpty
-                                ? null
-                                : int.tryParse(attendanceCtrl.text.trim()),
+                            ? null
+                            : int.tryParse(attendanceCtrl.text.trim()),
                         'verification_status': verification,
                         'information_source': sourceCtrl.text.trim(),
                         'source_url': urlCtrl.text.trim(),
@@ -1000,9 +1028,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
       await _loadCalendar();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Failed: $e')));
     }
   }
 
@@ -1037,15 +1064,13 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
         confirm: true,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Deleted "${item['name']}".')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Deleted "${item['name']}".')));
       await _loadCalendar();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Delete failed: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Delete failed: $e')));
     }
   }
 
@@ -1068,7 +1093,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     final archivedCanonical = ((cal?['archived_canonical'] as List?) ?? [])
         .cast<Map<String, dynamic>>();
     final annualSummary = cal?['annual_calendar_summary'] as Map?;
-    final discrepancies = (annualSummary?['discrepancies'] as List?) ?? const [];
+    final discrepancies =
+        (annualSummary?['discrepancies'] as List?) ?? const [];
     final filtersMeta = (cal?['available_filters'] as Map?) ?? const {};
     final categories = <String>[
       'All',
@@ -1085,14 +1111,17 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     final connState = _refreshingFeed || _loading
         ? 'UPDATING'
         : (_error != null && cal == null
-            ? 'DISCONNECTED'
-            : '${conn['connection_status'] ?? 'DATA_UNAVAILABLE'}');
+              ? 'DISCONNECTED'
+              : '${conn['connection_status'] ?? 'DATA_UNAVAILABLE'}');
 
     final yearOptions = <int>{...planYears, targetYear}.toList()..sort();
     final selectedYearValue = _planningYear ?? targetYear;
     final statusBreakdown = <String, bool>{
-      'Local Database': conn['local_database_available'] == true ||
-          (confirmed.isNotEmpty || estimated.isNotEmpty || historical.isNotEmpty),
+      'Local Database':
+          conn['local_database_available'] == true ||
+          (confirmed.isNotEmpty ||
+              estimated.isNotEmpty ||
+              historical.isNotEmpty),
       'Imported Workbook':
           conn['imported_workbook_available'] == true || annualSummary != null,
       'Backend API': conn['backend_api_connected'] != false && _error == null,
@@ -1106,7 +1135,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     return DefaultTabController(
       length: 3,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: adaptiveBar(
+          context,
           title: const Text('Upcoming Events'),
           actions: [
             Center(
@@ -1163,7 +1193,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
               tooltip: 'Filters',
               onPressed: () => setState(() => _showFilters = !_showFilters),
               icon: Icon(
-                _showFilters ? Icons.filter_alt_off_rounded : Icons.filter_alt_rounded,
+                _showFilters
+                    ? Icons.filter_alt_off_rounded
+                    : Icons.filter_alt_rounded,
               ),
             ),
             IconButton(
@@ -1179,7 +1211,10 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
             indicatorColor: Colors.white,
             tabs: [
               Tab(text: 'Confirmed Upcoming (${confirmed.length})'),
-              Tab(text: 'AI-Estimated $targetYear (${estimated.length + awaiting.length})'),
+              Tab(
+                text:
+                    'AI-Estimated $targetYear (${estimated.length + awaiting.length})',
+              ),
               Tab(text: 'Historical (2025–2026) (${historical.length})'),
             ],
           ),
@@ -1205,7 +1240,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                         children: [
                           CompactDataStatusBar(
                             connectionState: connState,
-                            summaryMessage: _error ?? (conn['message'] as String?),
+                            summaryMessage:
+                                _error ?? (conn['message'] as String?),
                             dashboardRefreshedAt:
                                 cal?['dashboard_refreshed_at'] as String?,
                             sourceObservationPeriod:
@@ -1216,17 +1252,20 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                                 ? 'Data Info & Audit (${discrepancies.length})'
                                 : 'View Data Info',
                             ksrtcLimitationMessage:
-                                (cal?['ksrtc_unavailable_message'] as String?) ??
-                                    kLiveKsrtcUnavailableMessage,
+                                (cal?['ksrtc_unavailable_message']
+                                    as String?) ??
+                                kLiveKsrtcUnavailableMessage,
                             requiredIntegrations:
-                                ((cal?['required_ksrtc_integrations'] as List?) ??
+                                ((cal?['required_ksrtc_integrations']
+                                            as List?) ??
                                         const [])
                                     .map((e) => '$e')
                                     .toList(),
                             statusBreakdown: statusBreakdown,
                             timestamps: timestampsMap,
                             discrepancies: discrepancies,
-                            technicalDetail: conn['technical_detail'] as String?,
+                            technicalDetail:
+                                conn['technical_detail'] as String?,
                             recentSyncHistory:
                                 (conn['recent_history'] as List?) ?? const [],
                           ),
@@ -1273,39 +1312,35 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                 body: cal == null && _loading
                     ? const Center(child: CircularProgressIndicator())
                     : cal == null && _error != null
-                        ? Center(
-                            child: TextButton.icon(
-                              onPressed: _loadCalendar,
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Could not load events. Retry'),
-                            ),
-                          )
-                        : TabBarView(
-                            children: [
-                              _buildConfirmedTab(
-                                theme,
-                                provider,
-                                confirmed,
-                                cal?['empty_confirmed_message'] as String? ??
-                                    kEmptyConfirmedEventsMessage,
-                                targetYear,
-                              ),
-                              _buildEstimatedTab(
-                                theme,
-                                provider,
-                                estimated,
-                                awaiting,
-                                archived,
-                                archivedCanonical,
-                                targetYear,
-                              ),
-                              _buildHistoricalTab(
-                                theme,
-                                historical,
-                                histYears,
-                              ),
-                            ],
+                    ? Center(
+                        child: TextButton.icon(
+                          onPressed: _loadCalendar,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Could not load events. Retry'),
+                        ),
+                      )
+                    : TabBarView(
+                        children: [
+                          _buildConfirmedTab(
+                            theme,
+                            provider,
+                            confirmed,
+                            cal?['empty_confirmed_message'] as String? ??
+                                kEmptyConfirmedEventsMessage,
+                            targetYear,
                           ),
+                          _buildEstimatedTab(
+                            theme,
+                            provider,
+                            estimated,
+                            awaiting,
+                            archived,
+                            archivedCanonical,
+                            targetYear,
+                          ),
+                          _buildHistoricalTab(theme, historical, histYears),
+                        ],
+                      ),
               ),
             ),
           ),
@@ -1439,7 +1474,12 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     return {for (final k in keys) k: grouped[k]!};
   }
 
-  Widget _monthSectionHeader(ThemeData theme, int monthNum, int year, int count) {
+  Widget _monthSectionHeader(
+    ThemeData theme,
+    int monthNum,
+    int year,
+    int count,
+  ) {
     final label = (monthNum >= 1 && monthNum <= 12)
         ? '${_fullMonths[monthNum - 1]} $year ($count)'
         : 'Unscheduled ($count)';
@@ -1522,10 +1562,15 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                 ),
                 onPressed: () {
-                  setState(() => _sortBy = _sortBy == 'date' ? 'demand' : 'date');
+                  setState(
+                    () => _sortBy = _sortBy == 'date' ? 'demand' : 'date',
+                  );
                   _loadCalendar();
                 },
                 icon: const Icon(Icons.sort_rounded, size: 16),
@@ -1539,8 +1584,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.35),
+              color: theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.35,
+              ),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Wrap(
@@ -1555,7 +1601,10 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                     isDense: true,
                     decoration: const InputDecoration(labelText: 'Plan Year'),
                     items: [
-                      const DropdownMenuItem(value: null, child: Text('Default')),
+                      const DropdownMenuItem(
+                        value: null,
+                        child: Text('Default'),
+                      ),
                       for (final y in planYears)
                         DropdownMenuItem(value: y, child: Text('$y')),
                     ],
@@ -1585,7 +1634,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                 SizedBox(
                   width: 150,
                   child: DropdownButtonFormField<String>(
-                    initialValue: categories.contains(_category) ? _category : 'All',
+                    initialValue: categories.contains(_category)
+                        ? _category
+                        : 'All',
                     isDense: true,
                     decoration: const InputDecoration(labelText: 'Category'),
                     items: categories
@@ -1609,7 +1660,10 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                       DropdownMenuItem(value: 'All', child: Text('All Depots')),
                       DropdownMenuItem(value: 'HRH', child: Text('Harohalli')),
                       DropdownMenuItem(value: 'RMN', child: Text('Ramanagara')),
-                      DropdownMenuItem(value: 'BOTH', child: Text('Both Depots')),
+                      DropdownMenuItem(
+                        value: 'BOTH',
+                        child: Text('Both Depots'),
+                      ),
                     ],
                     onChanged: (v) {
                       if (v != null) {
@@ -1624,20 +1678,25 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   child: DropdownButtonFormField<String>(
                     initialValue: _verification,
                     isDense: true,
-                    decoration: const InputDecoration(labelText: 'Verification'),
-                    items: const [
-                      'All',
-                      'CONFIRMED',
-                      'ESTIMATED',
-                      'AWAITING_ANNOUNCEMENT',
-                      'CANCELLED',
-                      'AI-Estimated',
-                      'Awaiting Announcement',
-                      'UNCONFIRMED',
-                      'TENTATIVE',
-                    ]
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                        .toList(),
+                    decoration: const InputDecoration(
+                      labelText: 'Verification',
+                    ),
+                    items:
+                        const [
+                              'All',
+                              'CONFIRMED',
+                              'ESTIMATED',
+                              'AWAITING_ANNOUNCEMENT',
+                              'CANCELLED',
+                              'AI-Estimated',
+                              'Awaiting Announcement',
+                              'UNCONFIRMED',
+                              'TENTATIVE',
+                            ]
+                            .map(
+                              (s) => DropdownMenuItem(value: s, child: Text(s)),
+                            )
+                            .toList(),
                     onChanged: (v) {
                       if (v != null) {
                         setState(() => _verification = v);
@@ -1888,8 +1947,7 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        for (final item in items)
-          _historicalCard(theme, item),
+        for (final item in items) _historicalCard(theme, item),
         if (items.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -1911,8 +1969,10 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
   }) {
     final isManual = item['record_kind'] == 'manual';
     final isCanonical = item['record_kind'] == 'canonical_event';
-    final estStatus = '${item['estimation_status'] ?? item['verification_status'] ?? ''}';
-    final isAwaiting = estStatus == 'Awaiting Announcement' ||
+    final estStatus =
+        '${item['estimation_status'] ?? item['verification_status'] ?? ''}';
+    final isAwaiting =
+        estStatus == 'Awaiting Announcement' ||
         estStatus == 'Awaiting Official Announcement' ||
         estStatus == 'AWAITING_ANNOUNCEMENT';
     final depots = ((item['depots'] as List?) ?? []).join(', ');
@@ -1968,7 +2028,10 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                 if (isEstimatedTab && !isAwaiting)
                   const ProvenanceChip(provenance: 'ESTIMATED_DATA'),
                 if (isAwaiting)
-                  _badge('Awaiting Official Announcement', const Color(0xFF546E7A)),
+                  _badge(
+                    'Awaiting Official Announcement',
+                    const Color(0xFF546E7A),
+                  ),
                 _badge(
                   '${item['chronological_status'] ?? 'Unknown'}',
                   theme.colorScheme.primary,
@@ -1983,14 +2046,17 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
             Text(
               isConfirmedTab && start != null
                   ? 'Window: $start${end != null && end != start ? ' to $end' : ''}'
-                      '${daysRem != null && daysRem >= 0 ? ' ($daysRem days remaining)' : ''}'
+                        '${daysRem != null && daysRem >= 0 ? ' ($daysRem days remaining)' : ''}'
                   : (periodLabel.isNotEmpty
-                      ? 'Period: $periodLabel'
-                      : (start != null
-                          ? 'Window: $start${end != null && end != start ? ' to $end' : ''}'
-                              '${daysRem != null && daysRem >= 0 ? ' ($daysRem days remaining)' : ''}'
-                          : 'Period: Awaiting Official Announcement')),
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        ? 'Period: $periodLabel'
+                        : (start != null
+                              ? 'Window: $start${end != null && end != start ? ' to $end' : ''}'
+                                    '${daysRem != null && daysRem >= 0 ? ' ($daysRem days remaining)' : ''}'
+                              : 'Period: Awaiting Official Announcement')),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             if (monthNamesObs.isNotEmpty)
               Text(
@@ -2057,7 +2123,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   TextButton.icon(
                     onPressed: () => _openCanonicalEditDialog(item),
                     icon: const Icon(Icons.verified_outlined, size: 16),
-                    label: Text(isConfirmedTab ? 'Edit / Update' : 'Confirm Date'),
+                    label: Text(
+                      isConfirmedTab ? 'Edit / Update' : 'Confirm Date',
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: () => _toggleArchiveCanonical(item, true),
@@ -2067,9 +2135,12 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                 ],
                 if (!isManual && !isCanonical && provider.isSuperAdmin)
                   TextButton.icon(
-                    onPressed: () => _openVerifyWorkbookDialog(item, targetYear),
+                    onPressed: () =>
+                        _openVerifyWorkbookDialog(item, targetYear),
                     icon: const Icon(Icons.verified_outlined, size: 16),
-                    label: Text(isConfirmedTab ? 'Edit Revision' : 'Verify Date'),
+                    label: Text(
+                      isConfirmedTab ? 'Edit Revision' : 'Verify Date',
+                    ),
                   ),
                 if (isManual && provider.isManagerOrAdmin) ...[
                   TextButton.icon(
@@ -2147,10 +2218,10 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
             Text(
               isAnnual
                   ? 'Month: ${item['month_name'] ?? item['month']} ${item['year']} · '
-                      'Depot: ${item['depot_name'] ?? depots} · '
-                      'Raw cell: ${item['raw_month_cell'] ?? '—'}'
+                        'Depot: ${item['depot_name'] ?? depots} · '
+                        'Raw cell: ${item['raw_month_cell'] ?? '—'}'
                   : 'Dates: ${item['start_date'] ?? '—'} to ${item['end_date'] ?? '—'} · '
-                      'Location: ${item['location_name'] ?? '—'}',
+                        'Location: ${item['location_name'] ?? '—'}',
               style: theme.textTheme.bodySmall,
             ),
             if (!isAnnual)
@@ -2163,7 +2234,7 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
               isAnnual
                   ? 'Source worksheet: ${item['dataset_source']}'
                   : 'Source: ${item['dataset_source'] ?? '2_Event_Master'} '
-                      '(Dataset ${item['dataset_version'] ?? '—'})',
+                        '(Dataset ${item['dataset_version'] ?? '—'})',
               style: theme.textTheme.bodySmall,
             ),
             if (hasDiscrepancy && discNote.isNotEmpty)
@@ -2196,7 +2267,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: theme.brightness == Brightness.dark ? 0.22 : 0.12),
+        color: color.withValues(
+          alpha: theme.brightness == Brightness.dark ? 0.22 : 0.12,
+        ),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: fg.withValues(alpha: 0.4)),
       ),
