@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -139,7 +141,8 @@ class _DemandPredictionScreenState extends State<DemandPredictionScreen> {
     final predictions = (_intervalPred?['predictions'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Monthly estimates & ML Lab'),
         actions: [
           IconButton(
@@ -148,8 +151,7 @@ class _DemandPredictionScreenState extends State<DemandPredictionScreen> {
             onPressed: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const DailyScreen())),
           ),
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+          BarAction(
             onPressed: () {
               Navigator.of(context).push(
                 SmoothSlideFadeRoute<void>(page: const DemandCalendarScreen()),
@@ -159,6 +161,7 @@ class _DemandPredictionScreenState extends State<DemandPredictionScreen> {
             label: const Text('12M Calendar'),
           ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadData,
           ),
@@ -204,13 +207,15 @@ class _DemandPredictionScreenState extends State<DemandPredictionScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 8,
                                   children: [
                                     const Icon(Icons.analytics_outlined),
                                     const SizedBox(width: 8),
-                                    const Expanded(
+                                    const SizedBox(
                                       child: Text(
-                                        'Chronological Holdout Model Benchmark (Zero Future Leakage)',
+                                        'Chronological model benchmark',
                                         style: TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.w800,
@@ -379,149 +384,115 @@ class _DemandPredictionScreenState extends State<DemandPredictionScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 12,
-                                  runSpacing: 12,
+                                FormColumns(
                                   children: [
-                                    SizedBox(
-                                      width: 170,
-                                      child: DropdownButtonFormField<String>(
-                                        initialValue: _selectedDepot,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Depot',
-                                          isDense: true,
-                                        ),
-                                        items:
-                                            const [
-                                                  'Ramanagara',
-                                                  'Harohalli',
-                                                  'Kanakapura',
-                                                  'Mysuru',
-                                                  'Chinnaswamy Stadium Hub',
-                                                ]
-                                                .map(
-                                                  (d) => DropdownMenuItem(
-                                                    value: d,
-                                                    child: Text(
-                                                      d,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                  ),
-                                                )
-                                                .toList(),
-                                        onChanged: (v) {
-                                          if (v != null) {
-                                            setState(() => _selectedDepot = v);
-                                          }
-                                        },
-                                      ),
+                                    ChoiceField<String>(
+                                      label: 'Depot',
+                                      value: _selectedDepot,
+                                      options: {
+                                        for (final item in const [
+                                          'Ramanagara',
+                                          'Harohalli',
+                                          'Kanakapura',
+                                          'Mysuru',
+                                          'Chinnaswamy Stadium Hub',
+                                        ])
+                                          item: displayLabel(item),
+                                      },
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setState(() => _selectedDepot = v);
+                                        }
+                                      },
                                     ),
-                                    SizedBox(
-                                      width: 150,
-                                      child: TextField(
-                                        controller: _dateCtrl,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Date (YYYY-MM-DD)',
-                                          isDense: true,
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: 175,
-                                      child: DropdownButtonFormField<String>(
-                                        initialValue: _selectedSlot,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Time Interval',
-                                          isDense: true,
-                                        ),
-                                        items:
-                                            const [
-                                                  'MORNING_PEAK',
-                                                  'MIDDAY',
-                                                  'EVENING_PEAK',
-                                                  'NIGHT',
-                                                  'FULL_DAY',
-                                                ]
-                                                .map(
-                                                  (s) => DropdownMenuItem(
-                                                    value: s,
-                                                    child: Text(s),
-                                                  ),
-                                                )
-                                                .toList(),
-                                        onChanged: (v) {
-                                          if (v != null) {
-                                            setState(() => _selectedSlot = v);
-                                          }
-                                        },
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: 155,
-                                      child: DropdownButtonFormField<String>(
-                                        initialValue: _selectedWeather,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Weather',
-                                          isDense: true,
-                                        ),
-                                        items:
-                                            const [
-                                                  'Normal',
-                                                  'Heavy Rain',
-                                                  'Extreme Heat',
-                                                  'Bad Weather',
-                                                ]
-                                                .map(
-                                                  (w) => DropdownMenuItem(
-                                                    value: w,
-                                                    child: Text(w),
-                                                  ),
-                                                )
-                                                .toList(),
-                                        onChanged: (v) {
-                                          if (v != null) {
-                                            setState(
-                                              () => _selectedWeather = v,
+                                    TextField(
+                                      controller: _dateCtrl,
+                                      decoration: InputDecoration(
+                                        labelText: 'Date',
+                                        hintText: 'YYYY-MM-DD',
+                                        suffixIcon: IconButton(
+                                          tooltip: 'Choose date',
+                                          icon: const Icon(Icons.date_range),
+                                          onPressed: () async {
+                                            final initial =
+                                                DateTime.tryParse(
+                                                  _dateCtrl.text,
+                                                ) ??
+                                                DateTime.now();
+                                            final picked = await showDatePicker(
+                                              context: context,
+                                              initialDate: initial,
+                                              firstDate: DateTime(
+                                                initial.year - 50,
+                                              ),
+                                              lastDate: DateTime(
+                                                initial.year + 50,
+                                              ),
                                             );
-                                          }
-                                        },
+                                            if (mounted && picked != null) {
+                                              _dateCtrl.text = picked
+                                                  .toIso8601String()
+                                                  .split('T')
+                                                  .first;
+                                            }
+                                          },
+                                        ),
                                       ),
                                     ),
-                                    SizedBox(
-                                      width: 185,
-                                      child: DropdownButtonFormField<String>(
-                                        initialValue: _selectedTraffic,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Traffic',
-                                          isDense: true,
-                                        ),
-                                        items:
-                                            const [
-                                                  'Normal',
-                                                  'Moderate',
-                                                  'Heavy Congestion',
-                                                  'Gridlock / Event Dispersal',
-                                                ]
-                                                .map(
-                                                  (t) => DropdownMenuItem(
-                                                    value: t,
-                                                    child: Text(
-                                                      t,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                  ),
-                                                )
-                                                .toList(),
-                                        onChanged: (v) {
-                                          if (v != null) {
-                                            setState(
-                                              () => _selectedTraffic = v,
-                                            );
-                                          }
-                                        },
-                                      ),
+                                    ChoiceField<String>(
+                                      label: 'Time Interval',
+                                      value: _selectedSlot,
+                                      options: {
+                                        for (final item in const [
+                                          'MORNING_PEAK',
+                                          'MIDDAY',
+                                          'EVENING_PEAK',
+                                          'NIGHT',
+                                          'FULL_DAY',
+                                        ])
+                                          item: displayLabel(item),
+                                      },
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setState(() => _selectedSlot = v);
+                                        }
+                                      },
+                                    ),
+                                    ChoiceField<String>(
+                                      label: 'Weather',
+                                      value: _selectedWeather,
+                                      options: {
+                                        for (final item in const [
+                                          'Normal',
+                                          'Heavy Rain',
+                                          'Extreme Heat',
+                                          'Bad Weather',
+                                        ])
+                                          item: displayLabel(item),
+                                      },
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setState(() => _selectedWeather = v);
+                                        }
+                                      },
+                                    ),
+                                    ChoiceField<String>(
+                                      label: 'Traffic',
+                                      value: _selectedTraffic,
+                                      options: {
+                                        for (final item in const [
+                                          'Normal',
+                                          'Moderate',
+                                          'Heavy Congestion',
+                                          'Gridlock / Event Dispersal',
+                                        ])
+                                          item: displayLabel(item),
+                                      },
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setState(() => _selectedTraffic = v);
+                                        }
+                                      },
                                     ),
                                   ],
                                 ),
