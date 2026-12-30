@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -111,11 +113,11 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
     final unread = (_payload?['unread_count'] as num?)?.toInt() ?? 0;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: Text('Manager Notification Center ($unread Unread)'),
         actions: [
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+          BarAction(
             onPressed: () {
               Navigator.of(context)
                   .push(SmoothSlideFadeRoute<void>(page: const AlertsScreen()));
@@ -134,6 +136,7 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                   },
           ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadNotifications,
           ),
@@ -148,7 +151,9 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       FilterChip(
                         label: const Text('Unread Only'),
