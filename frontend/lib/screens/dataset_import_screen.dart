@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -140,7 +142,8 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
     final imports = (_importLogs?['imports'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Dataset Import & Provenance Audit'),
         actions: [
           IconButton(
@@ -150,6 +153,7 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
                 .push(MaterialPageRoute(builder: (_) => const DailyScreen())),
           ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadData,
           ),
@@ -391,7 +395,9 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
                                       'Extracted occurrences: ${imp['extracted_events_count']} · '
                                       'Monthly entries: ${imp['monthly_entries_count']} · '
                                       'Imported: ${'${imp['imported_at'] ?? ''}'.replaceFirst('T', ' ').substring(0, ('${imp['imported_at'] ?? ''}'.length).clamp(0, 16))}',
-                                      style: Theme.of(context).textTheme.bodySmall,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
                                     ),
                                     if (discs.isNotEmpty) ...[
                                       const SizedBox(height: 8),
@@ -399,16 +405,20 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
                                         if (d is Map)
                                           Container(
                                             width: double.infinity,
-                                            margin: const EdgeInsets.only(top: 4),
+                                            margin: const EdgeInsets.only(
+                                              top: 4,
+                                            ),
                                             padding: const EdgeInsets.all(9),
                                             decoration: BoxDecoration(
                                               color: Theme.of(context)
                                                   .colorScheme
                                                   .surfaceContainerHighest
                                                   .withValues(alpha: 0.45),
-                                              borderRadius: BorderRadius.circular(8),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
                                               border: Border.all(
-                                                color: Theme.of(context).dividerColor,
+                                                color: Theme.of(context)
+                                                    .dividerColor,
                                               ),
                                             ),
                                             child: Text(
@@ -418,7 +428,9 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .bodySmall
-                                                  ?.copyWith(fontWeight: FontWeight.w600),
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
                                             ),
                                           ),
                                     ],
