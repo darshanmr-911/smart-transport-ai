@@ -1990,3 +1990,146 @@ def build_analysis_report_dataset(analysis: dict[str, Any]) -> dict[str, Any]:
             ("Provenance Note", "Trained on synthetic 2026 daily schedule data; verify crew/fleet before dispatch."),
         ],
     }
+
+
+def propose_event_transfer(
+    *,
+    series: str | None = None,
+    canonical_event_id: int | None = None,
+    manual_event_id: int | None = None,
+    depot: str = "HRH",
+    start_date: str | None = None,
+    end_date: str | None = None,
+    minutes: int = 840,
+    duration: int = 90,
+    turnaround: int = 10,
+    lead: int = 60,
+    actor=None,
+) -> dict[str, Any]:
+    """Evaluate an eligible event forecast and submit real OR-Tools inter-depot transfer proposals for approval.
+
+    Guarantees:
+    - Never creates artificial proposals when data is insufficient or zero extra physical buses are needed.
+    - Never auto-approves or auto-dispatches transfers (always enters PENDING_APPROVAL).
+    - Labels proposals generated from estimated dates / synthetic-trained forecasts honestly.
+    """
+    from machine_learning.optimization_engine import (
+        DemandNode,
+        build_live_depot_supply_node,
+        materialize_allocation_plan,
+        solve_fleet_allocation_ortools,
+    )
+    from .models import BusStatusChoices, Depot, PriorityChoices
+    from .notification_service import notify_transfer_recommended
+    from .workflow_service import serialize_transfer
+
+    depot_code = _normalize_depot_code(depot)
+    analysis = build_event_analysis_and_prediction(
+        series=series,
+        canonical_event_id=canonical_event_id,
+        manual_event_id=manual_event_id,
+        depot=depot_code,
+        start_date=start_date,
+        end_date=end_date,
+        minutes=minutes,
+        duration=duration,
+        turnaround=turnaround,
+        lead=lead,
+        include_depot_breakdown=False,
+    )
+
+    if not analysis.get("sufficient_data"):
+        return {
+            "feasible": False,
+            "reason": analysis.get("message") or INSUFFICIENT_EVENT_DATA_MESSAGE,
+            "created_transfers": [],
+            "analysis": analysis,
+        }
+
+    extra_buses = int(analysis.get("recommended_additional_buses") or 0)
+    if extra_buses <= 0:
+        return {
+            "feasible": False,
+            "reason": (
+                f"No additional physical buses required for {analysis.get('depot_name', depot_code)} "
+                "under this forecast."
+            ),
+            "created_transfers": [],
+            "analysis": analysis,
+        }
+
+    target_depot = Depot.objects.select_related("operator").filter(
+        code=depot_code, is_active=True
+    ).first()
+    if not target_depot:
+        return {
+            "feasible": False,
+            "reason": f"Target depot '{depot_code}' is not configured in the operational depot registry.",
+            "created_transfers": [],
+            "analysis": analysis,
+        }
+
+    existing_operating = target_depot.present_buses.filter(
+        is_simulation=False, status=BusStatusChoices.OPERATING
+    ).count()
+    priority = PriorityChoices.CRITICAL if extra_buses >= 8 else PriorityChoices.HIGH
+    demand_node = DemandNode(
+        key=f"ei-{depot_code}-{canonical_event_id or manual_event_id or (series or 'evt')[:12]}",
+        depot_id=target_depot.id,
+        depot_name=target_depot.name,
+        operator_code=target_depot.operator.code,
+        allow_inter_operator=target_depot.operator.allow_inter_operator_sharing,
+        latitude=target_depot.latitude,
+        longitude=target_depot.longitude,
+        predicted_passengers=int(analysis.get("predicted_event_daily_demand") or 0),
+        bus_capacity=50,
+        trips_per_bus=1,
+        existing_buses=existing_operating,
+        priority=priority,
+        destination_label=f"{analysis.get('event_name', 'Event')} — {target_depot.name}",
+        explicit_required_buses=existing_operating + extra_buses,
+    )
+
+    donor_depots = Depot.objects.select_related("operator").filter(
+        is_active=True
+    ).exclude(id=target_depot.id)
+    supplies = [build_live_depot_supply_node(d, is_simulation=False) for d in donor_depots]
+    plan = solve_fleet_allocation_ortools(supplies, [demand_node])
+
+    if not plan.get("allocations"):
+        return {
+            "feasible": False,
+            "reason": (
+                plan.get("summary")
+                or "No eligible donor depot currently has releasable surplus buses while preserving minimum service."
+            ),
+            "plan": plan,
+            "created_transfers": [],
+            "analysis": analysis,
+        }
+
+    is_scenario = bool(analysis.get("is_scenario_based", True))
+    prefix = (
+        "[AI-Estimated Scenario · Synthetic-Trained Forecast]"
+        if is_scenario
+        else "[Confirmed Event · Synthetic-Trained Forecast]"
+    )
+    for alloc in plan["allocations"]:
+        alloc["reason"] = f"{prefix} {analysis.get('event_name', 'Event')}: {alloc.get('reason', '')}".strip()
+
+    created = materialize_allocation_plan(
+        plan,
+        event=None,
+        requested_by=actor,
+        recommendation_type="EVENT_FORECAST",
+        is_simulation=False,
+        notify_callback=notify_transfer_recommended,
+    )
+    return {
+        "feasible": bool(created),
+        "provenance": "ESTIMATED_DATA" if is_scenario else "AI_PREDICTION",
+        "is_scenario_based": is_scenario,
+        "plan": plan,
+        "created_transfers": [serialize_transfer(t) for t in created],
+        "analysis": analysis,
+    }
