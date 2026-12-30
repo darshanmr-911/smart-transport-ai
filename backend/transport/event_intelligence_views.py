@@ -19,6 +19,7 @@ from .event_intelligence import (
     build_event_calendar,
     create_manual_event,
     delete_manual_event,
+    propose_event_transfer,
     sync_external_event_sources,
     update_manual_event,
 )
@@ -307,5 +308,43 @@ class CanonicalEventDetailView(APIView):
         except ValidationError as exc:
             msg = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
             return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class EventTransferProposalView(APIView):
+    """Evaluate an event forecast and submit real OR-Tools inter-depot transfer proposals for manager approval."""
+
+    permission_classes = [IsManagerOrAdmin]
+
+    def post(self, request):
+        params = request.data
+        try:
+            series = (params.get("series") or "").strip() or None
+            canonical_id_raw = params.get("canonical_event_id")
+            canonical_event_id = int(canonical_id_raw) if canonical_id_raw else None
+            manual_id_raw = params.get("manual_event_id")
+            manual_event_id = int(manual_id_raw) if manual_id_raw else None
+            result = propose_event_transfer(
+                series=series,
+                canonical_event_id=canonical_event_id,
+                manual_event_id=manual_event_id,
+                depot=str(params.get("depot") or "HRH"),
+                start_date=params.get("start_date") or params.get("start"),
+                end_date=params.get("end_date") or params.get("end"),
+                minutes=int(str(params.get("minutes", 840))),
+                duration=int(str(params.get("duration", 90))),
+                turnaround=int(str(params.get("turnaround", 10))),
+                lead=int(str(params.get("lead", 60))),
+                actor=request.user,
+            )
+            http_status = (
+                status.HTTP_201_CREATED
+                if result.get("created_transfers")
+                else status.HTTP_200_OK
+            )
+            return Response(result, status=http_status)
+        except (ManagedCalendarEvent.DoesNotExist, CanonicalCalendarEvent.DoesNotExist):
+            return Response({"detail": "Event not found."}, status=status.HTTP_404_NOT_FOUND)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
