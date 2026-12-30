@@ -1599,3 +1599,134 @@ class EventFeedSyncLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.source_name}: {self.connection_status} ({self.checked_at:%Y-%m-%d %H:%M})"
+
+
+class AnnualCalendarImport(models.Model):
+    """Audit record for an imported Harohalli/Ramanagara annual event calendar workbook."""
+
+    file_name = models.CharField(max_length=255)
+    file_sha256 = models.CharField(max_length=64, unique=True)
+    worksheets_json = models.JSONField(default=list, blank=True)
+    monthly_entries_count = models.IntegerField(default=0)
+    extracted_events_count = models.IntegerField(default=0)
+    unique_events_count = models.IntegerField(default=0)
+    duplicates_resolved_count = models.IntegerField(default=0)
+    discrepancies_json = models.JSONField(default=list, blank=True)
+    imported_by = models.CharField(max_length=150, default="system")
+    imported_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-imported_at"]
+
+    def __str__(self) -> str:
+        return f"{self.file_name} ({self.unique_events_count} unique / {self.extracted_events_count} extracted)"
+
+
+class CanonicalCalendarEvent(models.Model):
+    """Normalized shared event identity extracted from annual calendar workbooks."""
+
+    CALENDAR_TYPES = [
+        ("FIXED_DATE", "Fixed-Date Observance"),
+        ("LUNAR", "Lunar Calendar-Based"),
+        ("CHANGING_DATE", "Changing-Date / Seasonal"),
+        ("UNKNOWN", "Unknown"),
+    ]
+
+    VERIFICATION_STATUSES = [
+        ("CONFIRMED", "Confirmed"),
+        ("ESTIMATED", "Estimated"),
+        ("AWAITING_ANNOUNCEMENT", "Awaiting Announcement"),
+        ("CANCELLED", "Cancelled"),
+    ]
+
+    slug = models.CharField(max_length=160, unique=True, db_index=True)
+    canonical_name = models.CharField(max_length=220, db_index=True)
+    aliases_json = models.JSONField(default=list, blank=True)
+    category = models.CharField(max_length=80, default="Regional Celebration")
+    calendar_type = models.CharField(
+        max_length=24, choices=CALENDAR_TYPES, default="UNKNOWN"
+    )
+    depots_json = models.JSONField(default=list, blank=True)
+    is_shared_depot = models.BooleanField(default=False, db_index=True)
+    location_name = models.CharField(max_length=220, blank=True)
+    years_observed_json = models.JSONField(default=list, blank=True)
+    months_observed_json = models.JSONField(default=list, blank=True)
+    is_recurring = models.BooleanField(default=False, db_index=True)
+    same_month_recurrence = models.BooleanField(default=False)
+    recurrence_pattern = models.CharField(max_length=160, blank=True)
+    linked_event_master_series = models.CharField(max_length=64, blank=True, db_index=True)
+    linked_event_master_name = models.CharField(max_length=220, blank=True)
+    target_year = models.PositiveSmallIntegerField(default=2027, db_index=True)
+    verification_status = models.CharField(
+        max_length=32,
+        choices=VERIFICATION_STATUSES,
+        default="AWAITING_ANNOUNCEMENT",
+        db_index=True,
+    )
+    confirmed_start_date = models.DateField(null=True, blank=True, db_index=True)
+    confirmed_end_date = models.DateField(null=True, blank=True)
+    estimated_start_date = models.DateField(null=True, blank=True, db_index=True)
+    estimated_end_date = models.DateField(null=True, blank=True)
+    estimated_period_label = models.CharField(max_length=120, blank=True)
+    estimation_methodology = models.TextField(blank=True)
+    date_uncertainty = models.CharField(max_length=260, blank=True)
+    estimation_limitations = models.TextField(blank=True)
+    verification_source = models.CharField(max_length=300, blank=True)
+    verification_url = models.URLField(max_length=1000, blank=True)
+    verification_notes = models.TextField(blank=True)
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    previous_dates_json = models.JSONField(default=list, blank=True)
+    verification_history_json = models.JSONField(default=list, blank=True)
+    is_archived = models.BooleanField(default=False, db_index=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
+    provenance = models.CharField(max_length=40, default="ESTIMATED_DATA")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["canonical_name"]
+        indexes = [
+            models.Index(fields=["is_archived", "verification_status"]),
+            models.Index(fields=["is_recurring", "is_shared_depot"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.canonical_name} [{self.verification_status}] ({','.join(self.depots_json or [])})"
+
+
+class HistoricalCalendarOccurrence(models.Model):
+    """Immutable historical occurrence extracted from a monthly cell in an annual calendar workbook."""
+
+    calendar_import = models.ForeignKey(
+        AnnualCalendarImport,
+        on_delete=models.CASCADE,
+        related_name="occurrences",
+    )
+    canonical_event = models.ForeignKey(
+        CanonicalCalendarEvent,
+        on_delete=models.CASCADE,
+        related_name="occurrences",
+    )
+    depot_code = models.CharField(max_length=8, db_index=True)
+    depot_name = models.CharField(max_length=80)
+    worksheet_name = models.CharField(max_length=80)
+    row_number = models.PositiveIntegerField()
+    historical_year = models.PositiveSmallIntegerField(db_index=True)
+    historical_month = models.PositiveSmallIntegerField(db_index=True)
+    raw_month_cell = models.CharField(max_length=120)
+    raw_event_cell = models.TextField()
+    raw_event_token = models.CharField(max_length=220)
+    date_discrepancy = models.BooleanField(default=False, db_index=True)
+    discrepancy_note = models.TextField(blank=True)
+    provenance = models.CharField(max_length=40, default="HISTORICAL_DATA")
+
+    class Meta:
+        ordering = ["historical_year", "historical_month", "worksheet_name", "row_number"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["canonical_event", "worksheet_name", "row_number", "raw_event_token"],
+                name="unique_historical_calendar_occurrence",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.canonical_event.canonical_name} ({self.worksheet_name} R{self.row_number} {self.historical_year}-{self.historical_month:02d})"
