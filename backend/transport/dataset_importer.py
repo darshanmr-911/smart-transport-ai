@@ -26,6 +26,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 
 from .models import (
+    AnnualCalendarImport,
     AuditLog,
     DataProvenanceChoices,
     DatasetImportLog,
@@ -341,6 +342,23 @@ def inspect_builtin_workbooks_provenance() -> dict[str, Any]:
     ).count()
     db_simulation = PassengerDemand.objects.filter(is_simulation=True).count()
 
+    annual_calendar_imports = [
+        {
+            "id": imp.id,
+            "file_name": imp.file_name,
+            "file_sha256": imp.file_sha256[:16],
+            "worksheets": imp.worksheets_json or [],
+            "monthly_entries_count": imp.monthly_entries_count,
+            "extracted_events_count": imp.extracted_events_count,
+            "unique_events_count": imp.unique_events_count,
+            "duplicates_resolved_count": imp.duplicates_resolved_count,
+            "discrepancies": imp.discrepancies_json or [],
+            "imported_by": imp.imported_by,
+            "imported_at": imp.imported_at.isoformat(),
+        }
+        for imp in AnnualCalendarImport.objects.all()[:10]
+    ]
+
     return {
         "database_provenance_counts": {
             "actual_historical_rows": db_actual,
@@ -349,6 +367,7 @@ def inspect_builtin_workbooks_provenance() -> dict[str, Any]:
             "total_operational_rows": db_actual + db_synthetic,
         },
         "workbooks": workbooks_report,
+        "annual_calendar_imports": annual_calendar_imports,
     }
 
 
