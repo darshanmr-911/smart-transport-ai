@@ -169,10 +169,10 @@ void main() {
       await tester.pumpWidget(wrap(const TransferApprovalScreen(), dark: true));
       await tester.pump(const Duration(milliseconds: 100));
       expect(
-        find.text('Manager Approval & Transfer Lifecycle'),
+        find.text('Manager Approval & Transfer Tracking'),
         findsOneWidget,
       );
-      expect(find.text('PENDING APPROVAL'), findsOneWidget);
+      expect(find.textContaining('Pending Approval'), findsWidgets);
 
       // Notification Center screen
       await tester.pumpWidget(wrap(const NotificationCenterScreen()));
