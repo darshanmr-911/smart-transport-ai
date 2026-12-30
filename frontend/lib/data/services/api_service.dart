@@ -436,13 +436,17 @@ class ApiService {
     return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 
-  Future<Uint8List> dailyReport(String kind, String format) async {
+  Future<Uint8List> dailyReport(
+    String kind,
+    String format, [
+    Map<String, String> filters = const {},
+  ]) async {
     const endpoint = '/daily/';
     final response = await _send(
       endpoint,
       () => http
           .get(
-            _buildUri(endpoint, {'report': kind, 'export': format}),
+            _buildUri(endpoint, {...filters, 'report': kind, 'export': format}),
             headers: _headers(),
           )
           .timeout(const Duration(seconds: 30)),
