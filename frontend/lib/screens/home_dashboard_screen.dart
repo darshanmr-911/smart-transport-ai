@@ -459,10 +459,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     return Scaffold(
       drawer: _buildNavigationDrawer(context, provider),
       appBar: AppBar(
+        titleSpacing: 4,
         title: const Row(
           children: [
-            AppLogo(size: 34, borderWidth: 1),
-            SizedBox(width: 10),
+            AppLogo(size: 30, borderWidth: 1),
+            SizedBox(width: 8),
             Flexible(
               child: Text(
                 'Smart Transport AI',
@@ -474,6 +475,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         actions: [
           IconButton(
             tooltip: 'Manager Notification Center',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             onPressed: () => _navigateToRouteName(context, '/notifications'),
             icon: Stack(
               clipBehavior: Clip.none,
@@ -509,6 +513,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             tooltip: provider.isAuthenticated
                 ? '${provider.userRoleDisplay} — Settings'
                 : 'Sign In',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             icon: Icon(
               provider.isAuthenticated
                   ? Icons.manage_accounts_rounded
@@ -522,6 +529,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             tooltip: widget.isDarkMode
                 ? 'Switch to light mode'
                 : 'Switch to dark mode',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             icon: AnimatedSwitcher(
               duration: const Duration(milliseconds: 220),
               transitionBuilder: (child, animation) => RotationTransition(
@@ -539,11 +549,17 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           ),
           IconButton(
             tooltip: 'Configure API Endpoint',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             icon: const Icon(Icons.settings_ethernet_rounded),
             onPressed: () => _openApiConfigDialog(context, provider),
           ),
           IconButton(
             tooltip: 'Refresh Predictions',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             icon: const Icon(Icons.refresh_rounded),
             onPressed: provider.isLoadingDashboard
                 ? null
@@ -669,7 +685,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final isWide = constraints.maxWidth > 760;
-                        final aspectRatio = isWide ? 2.45 : 1.25;
+                        final aspectRatio = isWide ? 2.45 : (constraints.maxWidth < 380 ? 1.0 : 1.15);
                         return GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
@@ -748,7 +764,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final isWide = constraints.maxWidth > 760;
-                        final aspectRatio = isWide ? 2.45 : 1.25;
+                        final aspectRatio = isWide ? 2.45 : (constraints.maxWidth < 380 ? 1.0 : 1.15);
                         return GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
@@ -1209,7 +1225,7 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
           onTapUp: (_) => setState(() => _isPressed = false),
           onTap: widget.onTap,
           child: Padding(
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1217,7 +1233,7 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
