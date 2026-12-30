@@ -598,32 +598,34 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                 : (provider.dashboardError != null
                                     ? 'STALE_DATA'
                                     : 'SIMULATION_MODE'));
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            ConnectionStatusStrip(
-                              connectionState: connState,
-                              dashboardRefreshedAt: _lastRefreshedAt,
-                              sourceObservationPeriod:
-                                  dashboard?['month_label'] as String?,
-                              staleWarning: provider.dashboardError != null &&
-                                  dashboard != null,
-                              onRefresh: provider.isLoadingDashboard
-                                  ? null
-                                  : provider.refreshDashboard,
-                            ),
-                            const SizedBox(height: 6),
-                            const KsrtcLimitationBanner(),
-                            const SizedBox(height: 6),
-                            const Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                ProvenanceChip(provenance: 'HISTORICAL_DATA'),
-                                ProvenanceChip(provenance: 'AI_PREDICTION'),
-                                ProvenanceChip(provenance: 'SIMULATED_DATA'),
-                              ],
-                            ),
+                        return CompactDataStatusBar(
+                          connectionState: connState,
+                          provenanceTags: const [
+                            'HISTORICAL_DATA',
+                            'AI_PREDICTION',
+                            'SIMULATED_DATA',
+                          ],
+                          dashboardRefreshedAt: _lastRefreshedAt,
+                          sourceObservationPeriod:
+                              dashboard?['month_label'] as String?,
+                          staleWarning: provider.dashboardError != null &&
+                              dashboard != null,
+                          onRefresh: provider.isLoadingDashboard
+                              ? null
+                              : provider.refreshDashboard,
+                          infoButtonLabel: 'View Data Information',
+                          statusBreakdown: {
+                            'Backend API': provider.dashboardError == null,
+                            'Historical Dataset': dashboard != null,
+                            'Live KSRTC Feed': false,
+                          },
+                          requiredIntegrations: const [
+                            'Authorized KSRTC passenger data API',
+                            'GPS or vehicle tracking integration',
+                            'Electronic ticketing machine (ETM) integration',
+                            'Depot fleet management integration',
+                            'Bus scheduling and dispatch integration',
+                            'Authorized event information sources',
                           ],
                         );
                       },
@@ -644,15 +646,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           ),
                     Row(
                       children: [
-                        Text(
-                          'AI Transit Intelligence Modules',
-                          style: TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w800,
-                            color: theme.colorScheme.onSurface,
+                        Expanded(
+                          child: Text(
+                            'AI Transit Intelligence Modules',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSurface,
+                            ),
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         StatusBadge(
                           label: provider.selectedDepotLabel,
                           compact: true,
@@ -717,20 +723,25 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     const SizedBox(height: 22),
                     Row(
                       children: [
-                        Text(
-                          'Dynamic Fleet Allocation, Reallocation & Simulation Suite',
-                          style: TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w800,
-                            color: theme.colorScheme.onSurface,
+                        Expanded(
+                          child: Text(
+                            'Dynamic Fleet Allocation, Reallocation & Simulation Suite',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSurface,
+                            ),
                           ),
                         ),
-                        const Spacer(),
-                        if (provider.isAuthenticated)
+                        if (provider.isAuthenticated) ...[
+                          const SizedBox(width: 8),
                           StatusBadge(
                             label: provider.userRoleDisplay,
                             compact: true,
                           ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -1056,20 +1067,25 @@ class _ExecutiveKpiStrip extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(
-                  'AI Forecast Snapshot ($monthLabel)',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13.5,
-                    color: theme.colorScheme.onSurfaceVariant,
+                Expanded(
+                  child: Text(
+                    'AI Forecast Snapshot ($monthLabel)',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-                const Spacer(),
-                if (kpis['demand_badge'] != null)
+                if (kpis['demand_badge'] != null) ...[
+                  const SizedBox(width: 8),
                   StatusBadge(
                     label: '${kpis['demand_badge']} Demand',
                     compact: true,
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 12),
@@ -1222,25 +1238,29 @@ class _ModuleGridCardState extends State<_ModuleGridCard> {
                         size: 21,
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     if (widget.chipText != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          widget.chipText!,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.accentText(
-                              Theme.of(context),
-                              item.accentColor,
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            widget.chipText!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.accentText(
+                                Theme.of(context),
+                                item.accentColor,
+                              ),
                             ),
                           ),
                         ),
