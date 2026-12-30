@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo
 import joblib
 
 from machine_learning import daily
+from . import event_evidence
+from .models import WorkbookEvent
 
 ROOT = Path(daily.__file__).parent / "artifacts" / "daily"
 
@@ -43,6 +45,7 @@ def ingest(raw, filename, user):
         data, events, info = daily.parse(raw)
         info.update(filename=filename, imported=now().isoformat(), user=user,
                     event_count=len(events))
+        event_evidence.extract(raw, data, events, info)
         version = info["dataset"]
         folder = ROOT / version
         folder.mkdir(exist_ok=True)
@@ -95,6 +98,15 @@ def retrain(dataset, user):
                 raise ValueError("Import metadata mismatch")
             progress("Preprocessing")
             data = data.sort_values(["date", *daily.KEY])
+            source_path = ROOT / dataset / "source.xlsx"
+            if (
+                source_path.is_file()
+                and (
+                    not WorkbookEvent.objects.filter(dataset=dataset).exists()
+                    or "coverage" not in info
+                )
+            ):
+                event_evidence.extract(source_path.read_bytes(), data, events, info)
             info["version"] = version
             bundle = daily.train(data, events, info, progress)
             progress("Saving model")
@@ -121,10 +133,21 @@ def summary():
     if read("active"):
         bundle = load()
         result["active"] = bundle["info"]
+        dataset_id = bundle["info"]["dataset"]
+        source_path = ROOT / dataset_id / "source.xlsx"
+        if not WorkbookEvent.objects.filter(dataset=dataset_id).exists() and source_path.is_file():
+            try:
+                parsed_path = ROOT / dataset_id / "parsed.joblib"
+                if parsed_path.is_file():
+                    data, events, _ = joblib.load(parsed_path)
+                    event_evidence.extract(source_path.read_bytes(), data, events, result["active"])
+            except Exception:
+                pass
         today = now().date().isoformat()
         for e in result["active"]["events"]:
             e["status"] = ("Past" if e["end"] < today else
                            "Upcoming" if e["start"] > today else "Ongoing")
         cols = [*daily.KEY, "origin", "destination", "service", "seats", "trips"]
         result["routes"] = bundle["routes"][cols].to_dict("records")
+        result["evidence"] = event_evidence.evidence_snapshot(dataset_id)
     return result
