@@ -78,3 +78,32 @@ STA_DAILY_PACK="/absolute/path/to/private-pack.xlsx" python verify_flutter.py
 ```
 
 From frontend run `flutter analyze`, `flutter test` and `flutter build web`. The loopback test uses a disposable database and registry. It checks authenticated import, training, inference, network previews, report downloads and simulation isolation. The database row-lock test needs PostgreSQL.
+
+## 2027 Event-Based Real-Time Intelligence
+
+Apply migration `0004_event_intelligence_2027` to create the isolated `ManagedCalendarEvent` and `EventFeedSyncLog` tables without altering existing workbook or dispatch records.
+
+### Event Intelligence API (`/api/v2/event-intelligence/`)
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v2/event-intelligence/calendar/` | Authenticated | 3-category IST calendar (`confirmed_upcoming`, `ai_estimated`, `historical`) + `archived_manual`, filters (`year`, `historical_year`, `month`, `start_date`, `end_date`, `category`, `depot`, `route`, `verification`, `status`, `search`, `sort`), provenance definitions, and feed connection status |
+| `POST` | `/api/v2/event-intelligence/refresh/` | Manager / Admin | Trigger manual refresh against optional `EVENT_FEED_JSON_URL` (logs `DATA_UNAVAILABLE` when unconfigured; preserves last verified records on network failure) |
+| `GET` / `POST` | `/api/v2/event-intelligence/manual-events/` | Auth (`GET`) / Manager (`POST`) | List or create manual calendar events (`CONFIRMED` requires `information_source`, valid `source_url`, and `start_date`; defaults to `UNCONFIRMED`) |
+| `PATCH` / `DELETE` | `/api/v2/event-intelligence/manual-events/<id>/` | Manager (`PATCH`) / Super Admin (`DELETE ?confirm=true`) | Edit (appending `previous_dates_json` revision snapshot), soft-archive/restore (`is_archived`), or permanently delete manually created events only (immutable workbook records are protected) |
+| `GET` / `POST` | `/api/v2/event-intelligence/analysis/` | Authenticated | Full event analysis & AI forecast reusing the trained `Weekday` winner and non-event `normal_model`, Shakthi/Non-Shakthi split, zero-safe capacity math, separate trip vs physical bus counts, OR-Tools inter-depot preview, disclosures, and `?export=pdf\|xlsx` |
+
+### Recurrence Estimation & Verification Policy
+- **Dynamic IST classification:** `Upcoming`, `Ongoing`, and `Past` are computed dynamically against current Indian Standard Time.
+- **Historical `2_Event_Master` analysis (48 rows, 29 distinct names):**
+  - 19 recurring series (both 2025 & 2026): 2 fixed-date (`lunar=N`) projected on identical Gregorian dates, and 17 lunar/changing-date projected as padded YoY-shift date ranges.
+  - 10 single-year series labeled **`Awaiting Announcement`** (no fabricated dates or confidence percentages).
+- **Mandatory disclaimers:** Unverified estimated dates always display `"AI-Estimated Date — Not Officially Confirmed"`. Unconfigured or unreachable external feeds preserve previously verified data and never overwrite `CONFIRMED` records with unverified estimates.
+- **Periodic updates:** Celery task `sync_external_event_feed_task` is scheduled every 6 hours (`crontab(minute=0, hour="*/6")`). Records older than 24 hours without a successful sync are marked `STALE_DATA`.
+
+### Data Provenance Labels & Live Integration Status
+All screens expose explicit provenance badges distinguishing: `LIVE_DATA`, `OFFICIAL_DATA`, `HISTORICAL_DATA`, `SOURCE_DERIVED`, `SYNTHETIC_DATA`, `ESTIMATED_DATA`, `AI_PREDICTION`, and `SIMULATED_DATA`. Connection states distinguish `CONNECTED`, `UPDATING`, `DISCONNECTED`, `DATA_UNAVAILABLE`, `STALE_DATA`, and `SIMULATION_MODE`, and the UI refresh timestamp is always separated from the source observation period.
+
+**Implemented vs Proposed Live KSRTC Integrations:**
+- *Implemented:* Workbook ingestion, 4-model ML benchmark & forecast, non-event counterfactual surge planner, OR-Tools read-only transfer preview, manual event CRUD/archive/revision workflow, PDF/Excel exports, and clearly labeled simulation mode.
+- *Proposed (not currently connected live):* Authorized KSRTC live passenger API, GPS/vehicle tracking, ETM ticketing feed, live depot fleet/dispatch API, live crew availability feed, and an authorized official event announcement JSON feed (`EVENT_FEED_JSON_URL`).
