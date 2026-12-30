@@ -122,8 +122,8 @@ class DatasetImportPipelineTests(TestCase):
         wb = Workbook()
         ws = wb.active
         ws.title = "CustomSheet"
-        ws.append(["Depot Name", "Mon_Year", "Corridor", "Ridership", "Record Type"])
-        ws.append(["Mysuru", "November 2026", "Mysuru -> Mandya", "3,400", "Actual"])
+        ws.append(["Depot Name", "Mon_Year", "Corridor", "Ridership", "Women", "Record Type"])
+        ws.append(["Mysuru", "November 2026", "Mysuru -> Mandya", "3,400", "2000", "Actual"])
         buf = BytesIO()
         wb.save(buf)
         buf.seek(0)
