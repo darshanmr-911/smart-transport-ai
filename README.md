@@ -1,10 +1,18 @@
 # Smart Transport AI
 
+## Daily demand and 2027 planning
+
+Open **Dataset Import → Daily demand** for administrator upload, model training and rollback. Authenticated users can inspect workbook events, forecast future schedule demand, estimate extra trips and physical buses, and preview fleet transfers. The daily workflow uses Django, pandas, scikit-learn, OR-Tools and Flutter. It reuses the existing JWT roles and report generators.
+
+The [dataset audit](DATA_AUDIT.md) covers 52 worksheets. Both monthly uploads duplicate the repository history. Keep the 2,607 monthly observations separate from the private pack of 52,195 synthetic schedule days. Its 48 event intervals end in 2026. No 2027 event dates are confirmed in the files.
+
+The schedule weekday average won on validation RMSE. On 7,865 held-out synthetic schedule days it achieved MAE 74.63 and RMSE 102.61 passengers per schedule day. These errors describe simulated demand. Daily forecasts omit unvalidated festival adjustments. See the [training evidence, API and setup](docs/daily.md) for the model comparison, event analysis, capacity formulas and verification instructions.
+
 ## Dynamic fleet optimization
 
 The Flutter client includes the original eight modules and sixteen fleet, demand and administration modules. Django serves forecasts, simulation, approval requests and notification history. See [the operator and developer guide](docs/fleet.md) for setup, architecture, ER diagram, API examples, deployment, test results and limitations.
 
-For this checkout the local SQLite database is already seeded. Open two terminals in the project root.
+After setting up and seeding a local SQLite database, use the development launcher. Open two terminals in the project root.
 
 ```sh
 # Terminal 1
@@ -17,7 +25,7 @@ Use the debug login selector on a local demo database only. Start with Simulatio
 
 ## Original analytics modules
 
-Smart Transport AI is a full-stack public transit intelligence platform built for **Ramanagara** and **Harohalli** KSRTC depots. It combines a **Django + Django REST Framework + Scikit-Learn** backend with a responsive **Flutter (Material 3, Android & Web)** frontend to forecast route-level ridership (Shakthi vs Non-Shakthi), model festival and weather surges, monitor live bus occupancy, generate automatic operational alerts, recommend extra bus allocations and inter-depot bus transfers, and export formatted **PDF** and **Excel** reports.
+Smart Transport AI is a full-stack public transit intelligence platform built for **Ramanagara** and **Harohalli** KSRTC depots. It combines a **Django + Django REST Framework + Scikit-Learn** backend with a responsive **Flutter (Material 3, Android & Web)** frontend to forecast route-level ridership (Shakthi vs Non-Shakthi), model festival and weather surges, simulate bus occupancy, generate automatic operational alerts, recommend extra bus allocations and inter-depot bus transfers, and export formatted **PDF** and **Excel** reports.
 
 ---
 
@@ -61,11 +69,11 @@ Each row captures `Month`, `Year`, `Month_No`, `SI_NO`, `SCCH_NO`, `From`, `To`,
 ## Core Capabilities
 
 1. **Monthly Passenger Demand Calendar:** 12-month forecast grid with interactive month selection, `fl_chart` daily demand bars (peak days highlighted), **Shakthi vs Non-Shakthi** pie distribution, available depot buses, and additional buses needed.
-2. **Events & Festivals Surge Predictor:** Predicts ridership surge %, affected routes, and extra bus requirements for **Mysuru Dasara & Bombe Habba**, **Deepavali**, **Ugadi**, **Makara Sankranti**, **Christmas**, **New Year**, **Bengaluru & Ramanagara Karaga**, **Harohalli & Kanakapura Maramma Jathre**, and **University/Inter-College Sports Events**.
+2. **Legacy festival scenarios:** Simulates ridership surge %, affected routes, and extra bus requirements for **Mysuru Dasara & Bombe Habba**, **Deepavali**, **Ugadi**, **Makara Sankranti**, **Christmas**, **New Year**, **Bengaluru & Ramanagara Karaga**, **Harohalli & Kanakapura Maramma Jathre**, and **University/Inter-College Sports Events**.
 3. **Route-Wise Demand Prediction:** Per-route AI forecasts classified with `Low`, `Medium`, `High`, and `Very High` badges, filterable by depot, service type, demand level, and route search.
 4. **Depot Fleet Management:** Tracks `Total`, `Operating`, `Available`, `Maintenance`, `Breakdown`, and `Reserved` buses alongside a visual chart comparing deployable fleet capacity against AI-predicted peak bus requirements.
 5. **AI Allocation & Inter-Depot Transfers:** Prioritized extra-bus route recommendations (`Priority 1 - Critical` to `Priority 3 - Moderate`) plus tactical inter-depot bus transfer plans between **Harohalli** and **Ramanagara**.
-6. **Live Crowd & Occupancy Monitoring:** Real-time 50-seat capacity tracking (`Normal`, `High`, `Overloaded`) with a one-click **Simulate Live Crowd** telemetry refresh endpoint.
+6. **Live Crowd & Occupancy Monitoring:** Simulated 50-seat capacity tracking (`Normal`, `High`, `Overloaded`) with a one-click **Simulate Live Crowd** telemetry refresh endpoint.
 7. **Weather-Based Demand Adjustment:** Global weather selector (`Normal`, `Heavy Rain`, `Extreme Heat`, `Bad Weather`) dynamically adjusting ridership predictions, turnaround penalties, and expected route delay warnings.
 8. **Automatic Operational Alerts:** Auto-generated alerts when predicted demand exceeds operating capacity, live buses exceed 50-passenger capacity, major festivals approach, or severe weather is active.
 9. **Downloadable PDF & Excel Reports:** Export **Monthly**, **Yearly**, **Peak-Day**, **Route-Wise**, and **Bus Utilization** reports as styled **PDF** (`reportlab`) and **Excel `.xlsx`** (`openpyxl`) files with live in-app preview tables.
