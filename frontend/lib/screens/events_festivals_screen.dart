@@ -63,7 +63,7 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Events & Festivals Surge Predictor'),
+        title: const Text('Festival simulations'),
         actions: [
           IconButton(
             tooltip: 'Daily demand and event calendar',
@@ -89,6 +89,15 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    FilledButton.icon(
+                      icon: const Icon(Icons.calendar_month),
+                      label: const Text(
+                        'Open workbook calendar and measured changes',
+                      ),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const DailyScreen()),
+                      ),
+                    ),
                     FilterHeaderBar(
                       showWeather: true,
                       onFilterChanged: _loadEvents,
@@ -120,7 +129,7 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                         _EventSurgeChartCard(events: events),
                       const SizedBox(height: 14),
                       Text(
-                        'Upcoming Festivals, Jathres & Campus Events (${events.length})',
+                        'Legacy simulations (${events.length})',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
