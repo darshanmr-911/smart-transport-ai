@@ -9,6 +9,9 @@ from zipfile import ZipFile
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder
 from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 
 DEPOTS = {"HRH": "Harohalli", "RMN": "Ramanagara"}
@@ -121,6 +124,9 @@ def scores(actual, pred):
 
 
 def fit(frame, name):
+    if name == "Ridge":
+        return make_pipeline(OneHotEncoder(handle_unknown="ignore"),
+                             Ridge(alpha=1.0, solver="lsqr")).fit(features(frame), frame.total)
     if name == "Forest":
         return RandomForestRegressor(n_estimators=24, min_samples_leaf=5,
                                      random_state=27).fit(features(frame), frame.total)
@@ -131,8 +137,8 @@ def fit(frame, name):
 
 
 def predict(model, frame, name):
-    if name == "Forest":
-        return model.predict(features(frame))
+    if name in ("Forest", "Ridge"):
+        return model.predict(features(frame)).clip(min=0)
     index = frame.code if name == "Mean" else pd.MultiIndex.from_arrays(
         [frame.code, frame.date.dt.dayofweek])
     return model.reindex(index).to_numpy()
@@ -154,11 +160,14 @@ def train(data, events, info, progress=lambda state: None):
     info["periods"] = {key: [str(d.date.min().date()), str(d.date.max().date()), len(d)]
                        for key, d in zip(["train", "validation", "test"], [base, valid, test])}
     progress("Training")
-    models = {name: fit(base, name) for name in ["Mean", "Weekday", "Forest"]}
+    models = {name: fit(base, name) for name in ["Mean", "Weekday", "Ridge", "Forest"]}
     progress("Evaluating")
     validation = {n: scores(valid.total, predict(m, valid, n)) for n, m in models.items()}
     best = min(validation, key=lambda n: validation[n]["rmse"])
-    error = predict(fit(data[data.date < second], best), test, best) - test.total
+    # Freeze selection before scoring candidates on the unseen final block.
+    held_out = {n: predict(fit(data[data.date < second], n), test, n) for n in models}
+    info["test_candidates"] = {n: scores(test.total, p) for n, p in held_out.items()}
+    error = held_out[best] - test.total
     metrics = scores(test.total, test.total + error)
     backtest = test.assign(predicted=test.total + error).groupby(["date", "depot"])[
         ["total", "predicted"]].sum().reset_index()
@@ -177,7 +186,18 @@ def train(data, events, info, progress=lambda state: None):
     info["route_totals"] = by_route.to_dict("records")
     info.update(validation=validation, selected=best, test=metrics,
                 seconds=monotonic()-started, trained=datetime.now(timezone.utc).isoformat())
-    return dict(info=info, model=final, routes=routes)
+    # Event planning needs a normal-day counterfactual. Exclude all event
+    # intervals from that fit, without using special operations or remarks.
+    normal = np.ones(len(data), dtype=bool)
+    for event in events.itertuples():
+        normal &= ~(data.date.between(event.start, event.end) &
+                    data.depot.isin(event.depots)).to_numpy()
+    clean = data.loc[normal]
+    coverage = clean.groupby("code").date.agg(lambda dates: dates.dt.dayofweek.nunique())
+    usable = len(coverage) == len(routes) and coverage.eq(7).all()
+    info["normal_rows"] = len(clean) if usable else 0
+    return dict(info=info, model=final, routes=routes,
+                normal_model=fit(clean, best) if usable else None)
 
 
 def forecast(bundle, day, depot, schedule):
