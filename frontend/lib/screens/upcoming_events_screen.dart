@@ -1153,6 +1153,17 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                             ),
                           ],
                           const SizedBox(height: 8),
+                          _buildDepotFilterBar(
+                            theme,
+                            (cal?['depot_counts'] as Map?) ?? const {},
+                          ),
+                          const SizedBox(height: 6),
+                          _buildMonthSelectorBar(
+                            theme,
+                            (cal?['month_counts'] as Map?) ?? const {},
+                            targetYear,
+                          ),
+                          const SizedBox(height: 8),
                           _buildSearchAndQuickFilters(
                             theme,
                             categories,
@@ -1221,6 +1232,136 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  static const _fullMonths = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  Widget _buildDepotFilterBar(ThemeData theme, Map depotCounts) {
+    final allC = depotCounts['ALL'];
+    final hrhC = depotCounts['HRH'];
+    final rmnC = depotCounts['RMN'];
+    final items = <(String code, String label)>[
+      ('All', allC != null ? 'All Depots ($allC)' : 'All Depots'),
+      ('HRH', hrhC != null ? 'Harohalli Depot ($hrhC)' : 'Harohalli Depot'),
+      ('RMN', rmnC != null ? 'Ramanagara Depot ($rmnC)' : 'Ramanagara Depot'),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (code, label) in items)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text(label),
+                selected: _depot == code,
+                onSelected: (_) {
+                  setState(() => _depot = code);
+                  _loadCalendar();
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMonthSelectorBar(
+    ThemeData theme,
+    Map monthCounts,
+    int targetYear,
+  ) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ChoiceChip(
+              label: const Text('All Months'),
+              selected: _month == null,
+              onSelected: (_) {
+                setState(() => _month = null);
+                _loadCalendar();
+              },
+            ),
+          ),
+          for (var m = 1; m <= 12; m++)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                label: Text(
+                  monthCounts['$m'] is Map
+                      ? '${_months[m - 1]} (${(monthCounts['$m'] as Map)['total'] ?? 0})'
+                      : _months[m - 1],
+                ),
+                selected: _month == m,
+                onSelected: (_) {
+                  setState(() => _month = m);
+                  _loadCalendar();
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Map<int, List<Map<String, dynamic>>> _groupByMonth(
+    List<Map<String, dynamic>> items,
+  ) {
+    final grouped = <int, List<Map<String, dynamic>>>{};
+    for (final item in items) {
+      final raw = (item['start_date'] ?? item['estimated_start']) as String?;
+      final dt = raw != null ? DateTime.tryParse(raw) : null;
+      final m = _month ?? dt?.month ?? 0;
+      grouped.putIfAbsent(m, () => []).add(item);
+    }
+    final keys = grouped.keys.toList()..sort();
+    return {for (final k in keys) k: grouped[k]!};
+  }
+
+  Widget _monthSectionHeader(ThemeData theme, int monthNum, int year, int count) {
+    final label = (monthNum >= 1 && monthNum <= 12)
+        ? '${_fullMonths[monthNum - 1]} $year ($count)'
+        : 'Unscheduled ($count)';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 10, 2, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 18,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1478,16 +1619,22 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
         ),
       );
     }
-    return ListView.builder(
+    final grouped = _groupByMonth(items);
+    return ListView(
       padding: const EdgeInsets.all(12),
-      itemCount: items.length,
-      itemBuilder: (ctx, idx) => _eventCard(
-        theme,
-        provider,
-        items[idx],
-        isConfirmedTab: true,
-        targetYear: targetYear,
-      ),
+      children: [
+        for (final entry in grouped.entries) ...[
+          _monthSectionHeader(theme, entry.key, targetYear, entry.value.length),
+          for (final item in entry.value)
+            _eventCard(
+              theme,
+              provider,
+              item,
+              isConfirmedTab: true,
+              targetYear: targetYear,
+            ),
+        ],
+      ],
     );
   }
 
@@ -1501,17 +1648,21 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     int targetYear,
   ) {
     final totalArchived = archived.length + archivedCanonical.length;
+    final grouped = _groupByMonth(items);
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        for (final item in items)
-          _eventCard(
-            theme,
-            provider,
-            item,
-            isEstimatedTab: true,
-            targetYear: targetYear,
-          ),
+        for (final entry in grouped.entries) ...[
+          _monthSectionHeader(theme, entry.key, targetYear, entry.value.length),
+          for (final item in entry.value)
+            _eventCard(
+              theme,
+              provider,
+              item,
+              isEstimatedTab: true,
+              targetYear: targetYear,
+            ),
+        ],
         if (awaiting.isNotEmpty) ...[
           const SizedBox(height: 14),
           Text(
