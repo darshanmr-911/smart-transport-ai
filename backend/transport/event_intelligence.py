@@ -30,10 +30,14 @@ from machine_learning.daily import DEPOTS, capacity
 from . import daily_plans
 from . import daily_registry as registry
 from . import event_evidence
+from .annual_calendar import get_monthly_demand_context, serialize_canonical_event
 from .models import (
+    AnnualCalendarImport,
     AuditLog,
+    CanonicalCalendarEvent,
     EventFeedSyncLog,
     EventReview,
+    HistoricalCalendarOccurrence,
     ManagedCalendarEvent,
     WorkbookEvent,
 )
@@ -777,12 +781,17 @@ def _matches_filters(
 
     if depot and depot.lower() not in ("all", "all depots"):
         dep_code = depot.upper()
-        if dep_code == "HAROHALLI":
-            dep_code = "HRH"
-        elif dep_code == "RAMANAGARA":
-            dep_code = "RMN"
-        if dep_code not in [str(d).upper() for d in (item.get("depots") or [])]:
-            return False
+        item_depots = {str(d).upper() for d in (item.get("depots") or [])}
+        if dep_code == "BOTH":
+            if not ({"HRH", "RMN"}.issubset(item_depots)):
+                return False
+        else:
+            if dep_code == "HAROHALLI":
+                dep_code = "HRH"
+            elif dep_code == "RAMANAGARA":
+                dep_code = "RMN"
+            if dep_code not in item_depots:
+                return False
 
     if route and route.lower() not in ("all", ""):
         routes_blob = " ".join(str(r) for r in (item.get("routes") or [])).lower()
@@ -790,8 +799,15 @@ def _matches_filters(
             return False
 
     if verification and verification.lower() != "all":
-        v_str = str(item.get("verification_status") or item.get("estimation_status") or "")
-        if v_str.lower() != verification.lower():
+        v_raw = str(item.get("verification_status") or item.get("estimation_status") or "").lower().replace(" ", "_")
+        target_v = verification.lower().replace(" ", "_")
+        if target_v in ("awaiting_announcement", "awaiting_official_announcement"):
+            if v_raw not in ("awaiting_announcement", "awaiting_official_announcement"):
+                return False
+        elif target_v in ("estimated", "ai-estimated", "ai_estimated"):
+            if v_raw not in ("estimated", "ai-estimated", "ai_estimated"):
+                return False
+        elif v_raw != target_v:
             return False
 
     if chrono_status and chrono_status.lower() != "all":
@@ -841,6 +857,26 @@ def build_event_calendar(
     plan_year = target_year or (
         int(active_info["end"][:4]) + 1 if active_info and active_info.get("end") else max(2027, today.year)
     )
+
+    if CanonicalCalendarEvent.objects.exists():
+        return _build_canonical_event_calendar(
+            today=today,
+            active_info=active_info,
+            dataset_id=dataset_id,
+            plan_year=plan_year,
+            target_year=target_year,
+            historical_year=historical_year,
+            month=month,
+            filter_start=filter_start,
+            filter_end=filter_end,
+            category=category,
+            depot=depot,
+            route=route,
+            verification=verification,
+            chrono_status=chrono_status,
+            search=search,
+            sort_by=sort_by,
+        )
 
     confirmed_upcoming: list[dict[str, Any]] = []
     ai_estimated: list[dict[str, Any]] = []
@@ -1096,8 +1132,223 @@ def build_event_calendar(
         },
         "confirmed_upcoming": confirmed_filtered,
         "ai_estimated": estimated_filtered,
+        "awaiting_announcement": [],
         "historical": historical_filtered,
         "archived_manual": archived_manual,
+        "archived_canonical": [],
+        "annual_calendar_summary": None,
+    }
+
+
+def _build_canonical_event_calendar(
+    *,
+    today: date,
+    active_info: dict[str, Any] | None,
+    dataset_id: str,
+    plan_year: int,
+    target_year: int | None,
+    historical_year: int | None,
+    month: int | None,
+    filter_start: date | None,
+    filter_end: date | None,
+    category: str,
+    depot: str,
+    route: str,
+    verification: str,
+    chrono_status: str,
+    search: str,
+    sort_by: str,
+) -> dict[str, Any]:
+    """Build 3-tab calendar powered by normalized Annual Calendar (2025–2026) records."""
+    confirmed_upcoming: list[dict[str, Any]] = []
+    ai_estimated: list[dict[str, Any]] = []
+    awaiting_announcement: list[dict[str, Any]] = []
+    historical: list[dict[str, Any]] = []
+    archived_canonical: list[dict[str, Any]] = []
+    available_categories: set[str] = set()
+    available_hist_years: set[int] = set()
+    available_routes: set[str] = set()
+
+    for ev in CanonicalCalendarEvent.objects.all():
+        available_categories.add(ev.category)
+        ser = serialize_canonical_event(ev)
+        sd = _safe_date(ser.get("start_date"))
+        ed = _safe_date(ser.get("end_date")) or sd
+        chrono, days_rem = classify_chronological_status(sd, ed, today)
+        ser["chronological_status"] = chrono
+        ser["days_remaining"] = days_rem
+        ser["disclaimer"] = None if ser["is_verified"] else ESTIMATED_DISCLAIMER
+        if ev.is_archived:
+            archived_canonical.append(ser)
+            continue
+        if ev.verification_status == "CONFIRMED" and ser["is_verified"]:
+            confirmed_upcoming.append(ser)
+        elif ev.verification_status == "ESTIMATED":
+            ser["estimation_status"] = "AI-Estimated"
+            ai_estimated.append(ser)
+        elif ev.verification_status == "AWAITING_ANNOUNCEMENT":
+            ser["estimation_status"] = "Awaiting Official Announcement"
+            awaiting_announcement.append(ser)
+        elif ev.verification_status == "CANCELLED":
+            ser["estimation_status"] = "Cancelled"
+            historical.append({**ser, "year": sd.year if sd else ev.target_year, "dataset_source": "Cancelled"})
+
+    # All immutable HistoricalCalendarOccurrence rows (with worksheet, row #, raw cell & discrepancy flag)
+    for occ in HistoricalCalendarOccurrence.objects.select_related("canonical_event").all():
+        available_hist_years.add(occ.historical_year)
+        available_categories.add(occ.canonical_event.category)
+        occ_date = date(occ.historical_year, occ.historical_month, 1)
+        historical.append({
+            "record_kind": "annual_calendar_historical",
+            "id": occ.id,
+            "canonical_event_id": occ.canonical_event_id,
+            "series": occ.canonical_event.linked_event_master_series or occ.canonical_event.slug,
+            "name": occ.canonical_event.canonical_name,
+            "event_type": occ.canonical_event.category,
+            "location_name": occ.canonical_event.location_name,
+            "start_date": occ_date.isoformat(),
+            "end_date": occ_date.isoformat(),
+            "year": occ.historical_year,
+            "month": occ.historical_month,
+            "month_name": calendar.month_name[occ.historical_month],
+            "depots": [occ.depot_code],
+            "depot_name": occ.depot_name,
+            "worksheet_name": occ.worksheet_name,
+            "row_number": occ.row_number,
+            "raw_month_cell": occ.raw_month_cell,
+            "raw_event_token": occ.raw_event_token,
+            "date_discrepancy": occ.date_discrepancy,
+            "discrepancy_note": occ.discrepancy_note,
+            "chronological_status": "Past",
+            "days_remaining": None,
+            "dataset_source": f"{occ.worksheet_name} (Row {occ.row_number})",
+            "provenance": "HISTORICAL_DATA",
+            "verification_status": "Historical",
+        })
+
+    # Merge manually added ManagedCalendarEvent records
+    archived_manual: list[dict[str, Any]] = []
+    for mev in ManagedCalendarEvent.objects.all():
+        available_categories.add(mev.event_type)
+        available_routes.update(mev.routes_json or [])
+        ser = _serialize_manual_event(mev, today)
+        if mev.is_archived:
+            archived_manual.append(ser)
+            continue
+        if ser["is_verified"] and ser["chronological_status"] in ("Upcoming", "Ongoing"):
+            confirmed_upcoming.append(ser)
+        elif ser["chronological_status"] == "Past" and mev.start_date:
+            available_hist_years.add(mev.start_date.year)
+            historical.append({**ser, "year": mev.start_date.year, "dataset_source": "Manual Record"})
+        elif mev.verification_status == "AWAITING_ANNOUNCEMENT":
+            ser["estimation_status"] = "Awaiting Official Announcement"
+            awaiting_announcement.append(ser)
+        else:
+            ser["estimation_status"] = mev.verification_status.replace("_", " ").title()
+            ai_estimated.append(ser)
+
+    confirmed_filtered = [
+        e for e in confirmed_upcoming
+        if _matches_filters(
+            e, search=search, year=target_year, month=month,
+            filter_start=filter_start, filter_end=filter_end,
+            category=category, depot=depot, route=route,
+            verification=verification, chrono_status=chrono_status,
+        )
+    ]
+    estimated_filtered = [
+        e for e in ai_estimated
+        if _matches_filters(
+            e, search=search, year=None if target_year is None else target_year,
+            month=month, filter_start=filter_start, filter_end=filter_end,
+            category=category, depot=depot, route=route,
+            verification=verification, chrono_status=chrono_status,
+        )
+    ]
+    awaiting_filtered = [
+        e for e in awaiting_announcement
+        if _matches_filters(
+            e, search=search, year=None, month=None,
+            filter_start=None, filter_end=None,
+            category=category, depot=depot, route=route,
+            verification=verification, chrono_status=chrono_status,
+        )
+    ]
+    historical_filtered = [
+        e for e in historical
+        if _matches_filters(
+            e, search=search, year=historical_year, month=month,
+            filter_start=filter_start, filter_end=filter_end,
+            category=category, depot=depot, route=route,
+            verification=verification, chrono_status=chrono_status,
+        )
+    ]
+
+    def _sort_date(x: dict[str, Any]):
+        return (x.get("start_date") or x.get("estimated_start") or "9999-12-31", str(x.get("name") or ""))
+
+    confirmed_filtered.sort(key=_sort_date)
+    estimated_filtered.sort(key=_sort_date)
+    awaiting_filtered.sort(key=lambda x: str(x.get("name") or ""))
+    historical_filtered.sort(key=lambda x: (x.get("year") or 0, x.get("month") or 0, str(x.get("name") or "")))
+
+    latest_imp = AnnualCalendarImport.objects.first()
+    annual_summary = (
+        {
+            "import_id": latest_imp.id,
+            "file_name": latest_imp.file_name,
+            "file_sha256": latest_imp.file_sha256[:16],
+            "worksheets": latest_imp.worksheets_json,
+            "monthly_entries_count": latest_imp.monthly_entries_count,
+            "extracted_events_count": latest_imp.extracted_events_count,
+            "unique_events_count": latest_imp.unique_events_count,
+            "duplicates_resolved_count": latest_imp.duplicates_resolved_count,
+            "discrepancies": latest_imp.discrepancies_json or [],
+            "imported_at": latest_imp.imported_at.isoformat(),
+        }
+        if latest_imp
+        else None
+    )
+
+    return {
+        "as_of_date_ist": today.isoformat(),
+        "dashboard_refreshed_at": ist_now().isoformat(),
+        "source_observation_period": (
+            f"{active_info['start']} to {active_info['end']}" if active_info else "2025-01 to 2026-12 (Annual Calendar)"
+        ),
+        "target_year": plan_year,
+        "dataset_version": dataset_id[:16] if dataset_id else None,
+        "model_version": active_info.get("version") if active_info else None,
+        "model_selected": active_info.get("selected") if active_info else None,
+        "empty_confirmed_message": EMPTY_CONFIRMED_MESSAGE,
+        "estimated_disclaimer": ESTIMATED_DISCLAIMER,
+        "ksrtc_unavailable_message": LIVE_KSRTC_UNAVAILABLE_MESSAGE,
+        "required_ksrtc_integrations": REQUIRED_KSRTC_INTEGRATIONS,
+        "provenance_definitions": PROVENANCE_DEFINITIONS,
+        "connection_status": get_feed_status(),
+        "annual_calendar_summary": annual_summary,
+        "counts": {
+            "confirmed_upcoming": len(confirmed_upcoming),
+            "ai_estimated_total": len(ai_estimated) + len(awaiting_announcement),
+            "ai_estimated_recurring": len(ai_estimated),
+            "awaiting_announcement": len(awaiting_announcement),
+            "historical_total": len(historical),
+            "archived_manual": len(archived_manual),
+            "archived_canonical": len(archived_canonical),
+        },
+        "available_filters": {
+            "categories": sorted(available_categories),
+            "historical_years": sorted(available_hist_years, reverse=True),
+            "planning_years": sorted({plan_year, plan_year + 1, today.year}),
+            "depots": ["HRH", "RMN", "BOTH"],
+            "routes": sorted(available_routes)[:50],
+        },
+        "confirmed_upcoming": confirmed_filtered,
+        "ai_estimated": estimated_filtered,
+        "awaiting_announcement": awaiting_filtered,
+        "historical": historical_filtered,
+        "archived_manual": archived_manual,
+        "archived_canonical": archived_canonical,
     }
 
 
@@ -1131,6 +1382,7 @@ def _safe_capacity_metrics(
 def build_event_analysis_and_prediction(
     *,
     series: str | None = None,
+    canonical_event_id: int | None = None,
     manual_event_id: int | None = None,
     depot: str = "HRH",
     start_date: str | None = None,
@@ -1159,6 +1411,180 @@ def build_event_analysis_and_prediction(
     bundle = registry.load(active_info["version"])
     dataset_id = active_info["dataset"]
     timestamp_iso = ist_now().isoformat()
+
+    if canonical_event_id is not None:
+        cev = CanonicalCalendarEvent.objects.get(id=canonical_event_id)
+        if depot_code not in (cev.depots_json or []) and cev.depots_json:
+            depot_code = cev.depots_json[0]
+        is_confirmed = cev.verification_status == "CONFIRMED" and bool(cev.confirmed_start_date)
+        default_sd = cev.confirmed_start_date if is_confirmed else cev.estimated_start_date
+        default_ed = cev.confirmed_end_date if is_confirmed else (cev.estimated_end_date or default_sd)
+        sd = _safe_date(start_date) or default_sd
+        ed = _safe_date(end_date) or sd or default_ed
+        monthly_ctx = get_monthly_demand_context(cev.depots_json or [depot_code], cev.months_observed_json or [])
+
+        # If linked to a verified 2_Event_Master series and date is beyond training end, run full event_plan
+        if (
+            cev.linked_event_master_series
+            and sd is not None
+            and ed is not None
+            and sd.isoformat() > active_info["end"]
+        ):
+            # Cap multi-month estimated ranges to a 1-day representative window when user didn't pick dates
+            if (ed - sd).days > 31:
+                ed = sd
+            base_res = build_event_analysis_and_prediction(
+                series=cev.linked_event_master_series,
+                depot=depot_code,
+                start_date=sd.isoformat(),
+                end_date=ed.isoformat(),
+                minutes=minutes,
+                duration=duration,
+                turnaround=turnaround,
+                lead=lead,
+                available_buses=available_buses,
+            )
+            base_res.update({
+                "canonical_event_id": cev.id,
+                "event_name": cev.canonical_name,
+                "event_category": cev.category,
+                "location_name": cev.location_name,
+                "verification_status": cev.verification_status,
+                "is_confirmed_date": is_confirmed,
+                "is_scenario_based": not is_confirmed,
+                "estimated_period_label": cev.estimated_period_label,
+                "information_source": cev.verification_source,
+                "source_url": cev.verification_url,
+                "disclaimer": None if is_confirmed else ESTIMATED_DISCLAIMER,
+                "monthly_historical_context": monthly_ctx,
+            })
+            return base_res
+
+        if sd is None or sd.isoformat() <= active_info["end"]:
+            return {
+                "sufficient_data": False,
+                "canonical_event_id": cev.id,
+                "event_name": cev.canonical_name,
+                "event_category": cev.category,
+                "location_name": cev.location_name,
+                "depot": depot_code,
+                "verification_status": cev.verification_status,
+                "is_confirmed_date": is_confirmed,
+                "is_scenario_based": True,
+                "estimated_period_label": cev.estimated_period_label,
+                "information_source": cev.verification_source,
+                "source_url": cev.verification_url,
+                "disclaimer": None if is_confirmed else ESTIMATED_DISCLAIMER,
+                "monthly_historical_context": monthly_ctx,
+                "message": "Select a hypothetical future date beyond the training window to run a scenario estimate.",
+                "explanation": cev.estimation_methodology or INSUFFICIENT_EVENT_DATA_MESSAGE,
+                "model_selected": active_info["selected"],
+                "model_version": active_info["version"],
+                "dataset_version": dataset_id[:16],
+                "prediction_timestamp": timestamp_iso,
+                "provenance": ["ESTIMATED_DATA", "HISTORICAL_DATA"],
+                "ksrtc_unavailable_message": LIVE_KSRTC_UNAVAILABLE_MESSAGE,
+            }
+
+        # Baseline-only scenario forecast using trained Weekday model (no fabricated event surge multiplier)
+        use_model = bundle.get("normal_model") or bundle["model"]
+        frame = daily_plans.schedule_days(bundle, sd, sd, model=use_model)
+        dep_rows = frame[frame["depot"] == depot_code].copy()
+        baseline_daily = int(dep_rows["predicted"].sum()) if not dep_rows.empty else 0
+        existing_cap = int(dep_rows["capacity"].sum()) if not dep_rows.empty else 0
+        unserved = int(dep_rows["unserved"].sum()) if not dep_rows.empty else 0
+        extra_trips = int(dep_rows["extra"].sum()) if not dep_rows.empty else 0
+        cycles = max(1, (minutes + turnaround) // max(1, duration + turnaround))
+        base_buses = sum(
+            ceil(int(r["trips"]) / cycles) for _, r in dep_rows.iterrows()
+        )
+        req_buses = sum(
+            ceil((int(r["trips"]) + int(r["extra"])) / cycles) for _, r in dep_rows.iterrows()
+        )
+        extra_buses = max(0, req_buses - base_buses)
+
+        depot_routes = bundle["routes"][bundle["routes"].depot == depot_code]
+        total_hist_free = float(depot_routes["free"].sum()) if "free" in depot_routes else 0.0
+        total_hist_all = float(depot_routes["total"].sum()) if "total" in depot_routes else 0.0
+        shakthi_share = (total_hist_free / total_hist_all) if total_hist_all > 0 else None
+        pred_shakthi = round(baseline_daily * shakthi_share) if shakthi_share is not None else None
+        pred_paid = (baseline_daily - pred_shakthi) if pred_shakthi is not None else None
+
+        recs = [
+            {
+                "schedule": str(r["schedule"]),
+                "origin": str(r["origin"]),
+                "destination": str(r["destination"]),
+                "service": str(r["service"]),
+                "baseline_demand": int(r["predicted"]),
+                "scenario_demand": int(r["predicted"]),
+                "capacity": int(r["capacity"]),
+                "unserved": int(r["unserved"]),
+                "additional_trips": int(r["extra"]),
+                "additional_buses": max(
+                    0,
+                    ceil((int(r["trips"]) + int(r["extra"])) / cycles) - ceil(int(r["trips"]) / cycles),
+                ),
+            }
+            for _, r in dep_rows.sort_values("unserved", ascending=False).head(15).iterrows()
+        ]
+        transfer_preview = daily_plans._two_depot_preview(
+            bundle, sd, minutes, duration, turnaround, lead, model=use_model
+        )
+
+        return {
+            "sufficient_data": True,
+            "canonical_event_id": cev.id,
+            "event_name": cev.canonical_name,
+            "event_category": cev.category,
+            "location_name": cev.location_name,
+            "depot": depot_code,
+            "depot_name": DEPOTS[depot_code],
+            "target_start_date": sd.isoformat(),
+            "target_end_date": sd.isoformat(),
+            "verification_status": cev.verification_status,
+            "is_confirmed_date": is_confirmed,
+            "is_scenario_based": True,
+            "estimated_period_label": cev.estimated_period_label,
+            "information_source": cev.verification_source,
+            "source_url": cev.verification_url,
+            "disclaimer": None if is_confirmed else ESTIMATED_DISCLAIMER,
+            "normal_daily_demand": baseline_daily,
+            "predicted_event_daily_demand": baseline_daily,
+            "additional_expected_passengers": 0,
+            "demand_surge_pct": None,
+            "expected_peak_period": "Baseline weekday pattern (no event-specific surge multiplier available)",
+            "predicted_shakthi_passengers": pred_shakthi,
+            "predicted_non_shakthi_passengers": pred_paid,
+            "existing_service_capacity": existing_cap,
+            "estimated_passenger_shortage": unserved,
+            "recommended_additional_trips": extra_trips,
+            "recommended_additional_buses": extra_buses,
+            "schedule_recommendations": recs,
+            "inter_depot_transfers": transfer_preview,
+            "monthly_historical_context": monthly_ctx,
+            "explanation": (
+                "No direct 2_Event_Master surge window is linked to this event; displaying the "
+                "trained non-event baseline forecast for the selected date with no fabricated event multiplier."
+            ),
+            "model_selected": active_info["selected"],
+            "model_version": active_info["version"],
+            "dataset_version": dataset_id[:16],
+            "prediction_timestamp": timestamp_iso,
+            "provenance": [
+                "AI_PREDICTION",
+                "SYNTHETIC_DATA",
+                "OFFICIAL_DATA" if is_confirmed else "ESTIMATED_DATA",
+                "HISTORICAL_DATA",
+            ],
+            "disclosures": [
+                "Annual calendar workbook supplies event references only, not attendance or passenger counts.",
+                "No fabricated event surge multiplier was applied; verify local crowd expectations manually.",
+                "Monthly historical records from PassengerRecord are shown separately to avoid double counting.",
+            ],
+            "ksrtc_unavailable_message": LIVE_KSRTC_UNAVAILABLE_MESSAGE,
+            "read_only": True,
+        }
 
     if series:
         evidence_list = summary.get("evidence") or event_evidence.evidence_snapshot(dataset_id)
