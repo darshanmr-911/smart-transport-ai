@@ -114,3 +114,42 @@
 - `b3d854b` — `frontend/test/event_intelligence_test.dart`
 - `4fe1151` — `backend/transport/annual_calendar.py` (`PassengerRecord.month` field fix)
 - `f06a257` — `frontend/test/django_http.dart`
+- `e9b942c` — `PROGRESS.md`
+- `31d3dbb` — `docs/daily.md`
+
+## Month-Wise 2027 Event Calendar & Live Verification
+
+### HTTP 404 Root Cause & Fix
+- **Root cause:** A stale Django `runserver --noreload` process (`PID 60471`, started `22:09` before the new routes existed) was still listening on `127.0.0.1:8000`.
+- **Fix:** Stopped `PID 60471` and started a fresh `./dev.sh api` daemon backed by migrated & freshly imported `backend/db.sqlite3`. Verified unauthenticated `GET /api/v2/event-intelligence/calendar/` returns **`HTTP 401`** and JWT-authenticated returns **`HTTP 200`**.
+
+### Refreshed Signed DPAR 12 HHL 2026 Verification & DB Counts
+- Verified against the signed 5-page PDF (`https://nkonehrsolutions.com/notifications/holidays/karnataka-2027.pdf`, Notification No. `DPAR 12 HHL 2026`, dated `21 Nov 2026`).
+- **Idempotent DB counts (re-imported twice):** `1` import, `51` canonical events (`49` workbook unique + `2` derived statewide `Maha Shivaratri` & `Naraka Chaturdashi`), `144` historical occurrences.
+- **Confirmed statewide common observances (`HRH` + `RMN`):** **`23`** (Jan: New Year, Makara Sankranti, Republic Day · Mar: Maha Shivaratri, Ramzan, Holi · Apr: Ugadi, Sri Rama Navami · May: Bakrid, Buddha Poornima · Aug: Varamahalakshmi Vrata, Independence Day, Eid-Milad, Krishna Janmashtami · Sep: Ganesha Chaturthi, Onam, Mahalaya Amavasye · Oct: Ayudha Pooja, Vijayadashami, Naraka Chaturdashi, Deepavali · Nov: Kannada Rajyotsava · Dec: Christmas).
+- **Estimated local events (`AI-Estimated Date — Not Officially Confirmed`):** **`24`** (including `Kengal Anjaneya Swamy Festival` Est. 14–20 Jan, `Harohalli Festival` & `SRS Hills Jathre` Est. 10–15 Mar, `M.M. Hills Shivaratri Jathre` Around 6 Mar, `Melukote Vairamudi Jathre` Mar–Apr, `Jagannath Rath Yatra` Jun–Jul, `ISKCON Janmashtami` Aug–Sep, `Mysuru Dasara` Early Oct).
+- **Awaiting Official Announcement:** **`4`** (`Ashada Shukravara Gowdagere`, `Hanuma Jayanti`, `Local Maramma Jathres`, `Vaikuntha Ekadashi`).
+- **Month-wise 2027 counts (`month_counts`):** Jan `6`, Feb `3`, Mar `7`, Apr `6`, May `3`, Jun `2`, Jul `3`, Aug `6`, Sep `5`, Oct `8`, Nov `3`, Dec `3`.
+- **Depot counts (`depot_counts`):** `ALL: 51`, `HRH: 39`, `RMN: 48`, `BOTH: 36`.
+
+### Dual-Depot Predictions & UI Enhancements
+- `UpcomingEventsScreen`: added prominent `All Depots` / `Harohalli Depot` / `Ramanagara Depot` filter bar with counts, scrollable `Jan`–`Dec` month selector bar with counts, and month-grouped event headers.
+- `EventAnalysisDetailScreen`: added `Available Buses` metric tile and `Depot-Wise Prediction Breakdown (Harohalli vs Ramanagara)` card for shared-depot events.
+
+### Real Test & iOS Simulator Verification
+- **Backend (`manage.py test transport`):** `Ran 45 tests in 43.394s — OK (skipped=1)`.
+- **Flutter analysis (`flutter analyze frontend`):** `No issues found!`
+- **Flutter widget tests (6 files):** `00:05 +15: All tests passed!`
+- **Loopback (`verify_flutter.py` with `STA_DAILY_PACK` + `STA_ANNUAL_CALENDAR`):** `00:13 +1: All tests passed!` (`month_counts` len 12, `depot_counts`, `available_buses`, dual-depot `depot_breakdown`).
+- **Live API (`curl`):** `Unauth HTTP 401`, `Auth HTTP 200` on `/api/v2/event-intelligence/calendar/`.
+- **iOS Simulator (`iPhone 18 Pro`, `31AA55E7-124B-4BBC-AC7E-0E40A17D52D8`):** `✓ Built build/ios/iphonesimulator/Runner.app` (45.5s), installed, launched (`com.example.smartTransportAi`), verified live rendering via screenshot (`UI refreshed: 2026-12-31 00:26`, `Source period: Oct-2026`, crisp chip contrast, provenance badges, zero crash).
+
+### Individual Commits Pushed (`origin/feat/2027-demand-intelligence`)
+- `1a761f6` — `backend/transport/annual_calendar.py`
+- `a08cd38` — `backend/transport/event_intelligence.py`
+- `dfe55dc` — `backend/transport/test_annual_calendar.py`
+- `592566b` — `frontend/lib/screens/event_analysis_detail_screen.dart`
+- `e33c5e3` — `frontend/lib/screens/upcoming_events_screen.dart`
+- `100b6be` — `frontend/test/event_intelligence_test.dart`
+- `62d6c87` — `frontend/test/django_http.dart`
+- `9e8afaa` — `dev.sh`
