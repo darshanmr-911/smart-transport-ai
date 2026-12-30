@@ -264,19 +264,21 @@ class _PeriodDropdowns extends StatelessWidget {
           value: year,
           isDense: true,
           underline: const SizedBox.shrink(),
-          items: const [2025, 2026].map((y) {
-            return DropdownMenuItem<int>(
-              value: y,
-              child: Text(
-                '$y',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            );
-          }).toList(),
+          items: List.generate(DateTime.now().year + 11 - 2025, (i) => 2025 + i)
+              .map((y) {
+                return DropdownMenuItem<int>(
+                  value: y,
+                  child: Text(
+                    '$y',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                );
+              })
+              .toList(),
           onChanged: (val) {
             if (val != null) onChanged(val, month);
           },
