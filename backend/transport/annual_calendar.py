@@ -70,8 +70,10 @@ EVENT_ALIAS_MAP: dict[str, str] = {
     "makara sankranthi": "Makara Sankranti",
     "sankranthi": "Makara Sankranti",
     "makara sankranti": "Makara Sankranti",
-    "mahashivarathri mm hills": "Maha Shivaratri (M.M. Hills)",
-    "mahashivarathri mm hill": "Maha Shivaratri (M.M. Hills)",
+    "mahashivarathri mm hills": "M.M. Hills Shivaratri Jathre",
+    "mahashivarathri mm hill": "M.M. Hills Shivaratri Jathre",
+    "diwali": "Deepavali",
+    "deepavali": "Deepavali",
     "buddha poornima": "Buddha Poornima",
     "ramanagara chamundeshwari karaga": "Ramanagara Sri Chamundeshwari Karaga Mahotsava",
     "ramanagara sri chamundeshwari karaga mahotsava": "Ramanagara Sri Chamundeshwari Karaga Mahotsava",
@@ -102,7 +104,7 @@ EVENT_ALIAS_MAP: dict[str, str] = {
     "madduramma jathre": "Madduramma Jathre",
     "mahalaya amavasye": "Mahalaya Amavasye",
     "maralavadi festival": "Maralavadi Festival",
-    "melukote jathre": "Melukote Jathre",
+    "melukote jathre": "Melukote Vairamudi Jathre",
     "mysuru dasara": "Mysuru Dasara",
     "saraguru jathre": "Saraguru Jathre",
     "sri rama navami": "Sri Rama Navami",
@@ -118,6 +120,8 @@ EVENT_ALIAS_MAP: dict[str, str] = {
     "republic day": "Republic Day",
     "new year": "New Year",
     "eid-milad": "Eid-Milad",
+    "holi": "Holi",
+    "onam": "Onam",
 }
 
 FIXED_DATE_EVENTS = {
@@ -132,14 +136,14 @@ FIXED_DATE_EVENTS = {
 # Grounded strictly in Government of Karnataka Notification No. DPAR 12 HHL 2026
 # (issued 21 November 2026). Local Jathres, temple festivals, and district fairs are
 # intentionally EXCLUDED here because a state holiday does not confirm a local fair schedule.
-DPAR_SOURCE_NAME = "Govt. of Karnataka DPAR Notification No. DPAR 12 HHL 2026 (21 Nov 2026)"
-DPAR_SOURCE_URL = "https://dpar.karnataka.gov.in/"
+DPAR_SOURCE_NAME = "Govt. of Karnataka Notification No. DPAR 12 HHL 2026 (21 Nov 2026)"
+DPAR_SOURCE_URL = "https://nkonehrsolutions.com/notifications/holidays/karnataka-2027.pdf"
 
 OFFICIAL_KARNATAKA_2027_VERIFICATIONS: dict[str, dict[str, str]] = {
     "New Year": {
         "start": "2027-01-01",
         "end": "2027-01-01",
-        "notes": "Listed as Restricted Holiday #1 (Friday) under DPAR 12 HHL 2026; fixed Gregorian observance.",
+        "notes": "Restricted Holiday #1 (Friday) under DPAR 12 HHL 2026 Annexure to Notification-I.",
     },
     "Makara Sankranti": {
         "start": "2027-01-15",
@@ -151,10 +155,20 @@ OFFICIAL_KARNATAKA_2027_VERIFICATIONS: dict[str, dict[str, str]] = {
         "end": "2027-01-26",
         "notes": "General Holiday #2 (Tuesday): Republic Day.",
     },
+    "Maha Shivaratri": {
+        "start": "2027-03-06",
+        "end": "2027-03-06",
+        "notes": "General Holiday #3 (Saturday): Maha Shivaratri. Note: M.M. Hills Shivaratri Jathre tracked separately as pending verification.",
+    },
     "Ramzan": {
         "start": "2027-03-10",
         "end": "2027-03-10",
         "notes": "General Holiday #4 (Wednesday): Khutub-e-Ramzan (subject to moon sighting).",
+    },
+    "Holi": {
+        "start": "2027-03-21",
+        "end": "2027-03-21",
+        "notes": "DPAR 12 HHL 2026 Annexure Note 1 (Sunday): Holi Festival.",
     },
     "Ugadi": {
         "start": "2027-04-07",
@@ -174,7 +188,7 @@ OFFICIAL_KARNATAKA_2027_VERIFICATIONS: dict[str, dict[str, str]] = {
     "Buddha Poornima": {
         "start": "2027-05-20",
         "end": "2027-05-20",
-        "notes": "Restricted Holiday #7 (Thursday): Buddha Purnima.",
+        "notes": "Restricted Holiday #7 (Thursday): Buddha Poornima.",
     },
     "Varamahalakshmi Vrata": {
         "start": "2027-08-13",
@@ -184,22 +198,27 @@ OFFICIAL_KARNATAKA_2027_VERIFICATIONS: dict[str, dict[str, str]] = {
     "Independence Day": {
         "start": "2027-08-15",
         "end": "2027-08-15",
-        "notes": "DPAR 12 HHL 2026 weekend observance note (Sunday) & statutory national holiday.",
+        "notes": "DPAR 12 HHL 2026 Notification-I Note 1 (Sunday) & statutory national holiday.",
     },
     "Eid-Milad": {
         "start": "2027-08-15",
         "end": "2027-08-15",
-        "notes": "DPAR 12 HHL 2026 weekend observance note (Sunday): Eid-Milad (subject to moon sighting).",
+        "notes": "DPAR 12 HHL 2026 Notification-I Note 1 (Sunday): Eid-Milad (subject to moon sighting).",
     },
     "Krishna Janmashtami": {
         "start": "2027-08-24",
         "end": "2027-08-24",
-        "notes": "Restricted Holiday #11 (Tuesday): Sri Krishna Janmashtami. Note: ISKCON celebration listed separately.",
+        "notes": "Restricted Holiday #11 (Tuesday): Sri Krishna Janmashtami. Note: ISKCON celebration tracked separately.",
     },
     "Ganesha Chaturthi": {
         "start": "2027-09-04",
         "end": "2027-09-04",
         "notes": "General Holiday #11 (Saturday): Varasiddhi Vinayaka Vrata.",
+    },
+    "Onam": {
+        "start": "2027-09-12",
+        "end": "2027-09-12",
+        "notes": "DPAR 12 HHL 2026 Annexure Note 1 (Sunday): Thiru Onam.",
     },
     "Mahalaya Amavasye": {
         "start": "2027-09-29",
@@ -209,17 +228,22 @@ OFFICIAL_KARNATAKA_2027_VERIFICATIONS: dict[str, dict[str, str]] = {
     "Ayudha Pooja": {
         "start": "2027-10-09",
         "end": "2027-10-09",
-        "notes": "DPAR 12 HHL 2026 weekend observance note (Second Saturday): Mahanavami / Ayudha Pooja.",
+        "notes": "DPAR 12 HHL 2026 Notification-I Note 1 (Second Saturday): Mahanavami / Ayudha Pooja.",
     },
     "Vijayadashami": {
         "start": "2027-10-10",
         "end": "2027-10-10",
-        "notes": "DPAR 12 HHL 2026 weekend observance note (Sunday): Vijaya Dashami. Note: Gowdagere temple festival listed separately.",
+        "notes": "DPAR 12 HHL 2026 Notification-I Note 1 (Sunday): Vijaya Dashami. Note: Gowdagere temple festival tracked separately.",
     },
-    "Diwali": {
+    "Naraka Chaturdashi": {
         "start": "2027-10-28",
+        "end": "2027-10-28",
+        "notes": "General Holiday #15 (Thursday): Naraka Chaturdashi.",
+    },
+    "Deepavali": {
+        "start": "2027-10-30",
         "end": "2027-10-30",
-        "notes": "General Holidays #15–#16: Naraka Chaturdashi (28 Oct, Thu) through Deepavali / Balipadyami (30 Oct, Sat).",
+        "notes": "General Holiday #16 (Saturday): Deepavali (Naraka Chaturdashi on 28 Oct listed separately).",
     },
     "Kannada Rajyotsava": {
         "start": "2027-11-01",
@@ -229,9 +253,59 @@ OFFICIAL_KARNATAKA_2027_VERIFICATIONS: dict[str, dict[str, str]] = {
     "Christmas": {
         "start": "2027-12-25",
         "end": "2027-12-25",
-        "notes": "DPAR 12 HHL 2026 weekend observance note (Fourth Saturday); fixed Gregorian observance.",
+        "notes": "DPAR 12 HHL 2026 Notification-I Note 1 (Fourth Saturday); fixed Gregorian observance.",
     },
 }
+
+# Local recurring planning estimates (NEVER marked CONFIRMED without official organizer notice).
+LOCAL_PLANNING_RANGES_2027: dict[str, dict[str, str]] = {
+    "Kengal Anjaneya Swamy Festival": {
+        "start": "2027-01-14",
+        "end": "2027-01-20",
+        "label": "Est. 14–20 January 2027",
+    },
+    "Harohalli Festival": {
+        "start": "2027-03-10",
+        "end": "2027-03-15",
+        "label": "Est. 10–15 March 2027",
+    },
+    "SRS Hills Jathre": {
+        "start": "2027-03-10",
+        "end": "2027-03-15",
+        "label": "Est. 10–15 March 2027",
+    },
+    "M.M. Hills Shivaratri Jathre": {
+        "start": "2027-03-04",
+        "end": "2027-03-08",
+        "label": "Around 6 March 2027 (Pending Verification)",
+    },
+    "Melukote Vairamudi Jathre": {
+        "start": "2027-03-01",
+        "end": "2027-04-30",
+        "label": "March–April 2027",
+    },
+    "Jagannath Rath Yatra Processions (Bengaluru & Mysuru)": {
+        "start": "2027-06-01",
+        "end": "2027-07-31",
+        "label": "June–July 2027",
+    },
+    "ISKCON Bengaluru & Mysuru Sri Krishna Janmashtami": {
+        "start": "2027-08-01",
+        "end": "2027-09-30",
+        "label": "August–September 2027",
+    },
+    "Mysuru Dasara": {
+        "start": "2027-10-01",
+        "end": "2027-10-10",
+        "label": "Early October 2027 (Verify Official Schedule)",
+    },
+}
+
+# Derived statewide holiday records sourced from DPAR 12 HHL 2026 alongside compound workbook rows
+DERIVED_STATEWIDE_FROM_WORKBOOK: list[tuple[str, str, str, list[int], str]] = [
+    ("Maha Shivaratri", "maha-shivaratri", "M.M. Hills Shivaratri Jathre", [2, 3], "Lunar Festival"),
+    ("Naraka Chaturdashi", "naraka-chaturdashi", "Deepavali", [10], "Lunar Festival"),
+]
 
 # Conservative explicit mapping to 2_Event_Master series names where reliable correspondence exists.
 EVENT_MASTER_KEYWORDS: dict[str, list[str]] = {
@@ -239,13 +313,14 @@ EVENT_MASTER_KEYWORDS: dict[str, list[str]] = {
     "Makara Sankranti": ["new year & makara sankranti"],
     "Republic Day": ["republic day long weekend"],
     "Kabbalamma Festival": ["kabbalamma festival"],
-    "Maha Shivaratri (M.M. Hills)": ["maha shivaratri"],
+    "Maha Shivaratri": ["maha shivaratri"],
+    "M.M. Hills Shivaratri Jathre": ["maha shivaratri"],
     "Holi": ["holi"],
     "Harohalli Festival": ["harohalli festival & srs hills jathre"],
     "SRS Hills Jathre": ["harohalli festival & srs hills jathre"],
     "Ugadi": ["ugadi & ramzan"],
     "Ramzan": ["ugadi & ramzan"],
-    "Melukote Jathre": ["melukote vairamudi jathre"],
+    "Melukote Vairamudi Jathre": ["melukote vairamudi jathre"],
     "Bengaluru Karaga": ["bengaluru karaga & hanuman jayanthi"],
     "Hanuman Jayanthi": ["bengaluru karaga & hanuman jayanthi"],
     "Maralavadi Festival": ["maralavadi festival"],
@@ -258,6 +333,14 @@ EVENT_MASTER_KEYWORDS: dict[str, list[str]] = {
     "Varamahalakshmi Vrata": ["varamahalakshmi vrata"],
     "Independence Day": ["independence day"],
     "Krishna Janmashtami": ["krishna janmashtami"],
+    "Ganesha Chaturthi": ["ganesha chaturthi"],
+    "Eid-Milad": ["eid-milad & onam"],
+    "Onam": ["eid-milad & onam"],
+    "Mysuru Dasara": ["mysuru dasara"],
+    "Ayudha Pooja": ["mysuru dasara / ayudha pooja"],
+    "Vijayadashami": ["mysuru dasara / ayudha pooja"],
+    "Naraka Chaturdashi": ["deepavali"],
+    "Deepavali": ["deepavali"],
     "Ganesha Chaturthi": ["ganesha chaturthi"],
     "Eid-Milad": ["eid-milad & onam"],
     "Onam": ["eid-milad & onam"],
@@ -660,6 +743,10 @@ def import_annual_calendar_workbook(
             )
 
             official = OFFICIAL_KARNATAKA_2027_VERIFICATIONS.get(canonical_name)
+            # Section 15: Statewide common festivals are associated with both depots
+            if official:
+                depots = ["HRH", "RMN"]
+                is_shared = True
             defaults: dict[str, Any] = {
                 "canonical_name": canonical_name,
                 "aliases_json": aliases,
@@ -709,17 +796,21 @@ def import_annual_calendar_workbook(
                         }],
                     })
                 elif is_recurring:
-                    m_first = min(months)
-                    m_last = max(months)
-                    if canonical_name == "Maha Shivaratri (M.M. Hills)":
-                        m_last = max(m_last, 3)
-                    est_start = date(target_year, m_first, 1)
-                    est_end = date(target_year, m_last, calendar.monthrange(target_year, m_last)[1])
-                    period_label = _month_label(list(range(m_first, m_last + 1)), target_year)
+                    custom_range = LOCAL_PLANNING_RANGES_2027.get(canonical_name)
+                    if custom_range:
+                        est_start = date.fromisoformat(custom_range["start"])
+                        est_end = date.fromisoformat(custom_range["end"])
+                        period_label = custom_range["label"]
+                    else:
+                        m_first = min(months)
+                        m_last = max(months)
+                        est_start = date(target_year, m_first, 1)
+                        est_end = date(target_year, m_last, calendar.monthrange(target_year, m_last)[1])
+                        period_label = _month_label(list(range(m_first, m_last + 1)), target_year)
                     extra_note = (
                         " Note: Statewide Maha Shivaratri falls on 2027-03-06 per DPAR 12 HHL 2026, "
-                        "but M.M. Hills Jathre dates require separate temple/district announcement."
-                        if canonical_name == "Maha Shivaratri (M.M. Hills)"
+                        "but M.M. Hills Shivaratri Jathre dates require separate temple/district announcement."
+                        if canonical_name == "M.M. Hills Shivaratri Jathre"
                         else ""
                     )
                     defaults.update({
@@ -790,6 +881,74 @@ def import_annual_calendar_workbook(
                         "provenance": "HISTORICAL_DATA",
                     },
                 )
+
+        # Ensure statewide DPAR observances derived from compound workbook entries are also represented
+        for d_name, d_slug, parent_name, d_months, d_cat in DERIVED_STATEWIDE_FROM_WORKBOOK:
+            parent_present = any(items[0]["canonical_name"] == parent_name for items in grouped.values())
+            if not parent_present:
+                continue
+            official = OFFICIAL_KARNATAKA_2027_VERIFICATIONS[d_name]
+            linked_series, linked_name = _match_event_master(d_name, evidence_list)
+            d_existing = CanonicalCalendarEvent.objects.filter(slug=d_slug).first()
+            preserve_admin = bool(
+                d_existing
+                and d_existing.verification_history_json
+                and any(h.get("source_type") == "ADMIN" for h in d_existing.verification_history_json)
+            )
+            d_defaults: dict[str, Any] = {
+                "canonical_name": d_name,
+                "aliases_json": [f"Derived from {parent_name} & DPAR 12 HHL 2026"],
+                "category": d_cat,
+                "calendar_type": "LUNAR",
+                "depots_json": ["HRH", "RMN"],
+                "is_shared_depot": True,
+                "location_name": "Harohalli & Ramanagara (Statewide)",
+                "years_observed_json": [2025, 2026],
+                "months_observed_json": d_months,
+                "is_recurring": True,
+                "same_month_recurrence": len(d_months) == 1,
+                "recurrence_pattern": f"Statewide annual observance linked to workbook entry '{parent_name}'.",
+                "linked_event_master_series": linked_series,
+                "linked_event_master_name": linked_name,
+                "target_year": target_year,
+            }
+            if not preserve_admin:
+                d_defaults.update({
+                    "verification_status": "CONFIRMED",
+                    "confirmed_start_date": date.fromisoformat(official["start"]),
+                    "confirmed_end_date": date.fromisoformat(official["end"]),
+                    "estimated_start_date": None,
+                    "estimated_end_date": None,
+                    "estimated_period_label": "",
+                    "estimation_methodology": "Verified directly against Government of Karnataka DPAR 12 HHL 2026 holiday schedule.",
+                    "date_uncertainty": "Verified statewide holiday date.",
+                    "estimation_limitations": "Statewide observance date confirmed; local temple crowds may vary.",
+                    "verification_source": DPAR_SOURCE_NAME,
+                    "verification_url": DPAR_SOURCE_URL,
+                    "verification_notes": official["notes"],
+                    "last_verified_at": now,
+                    "provenance": "OFFICIAL_DATA",
+                    "verification_history_json": [{
+                        "status": "CONFIRMED",
+                        "source_type": "OFFICIAL_NOTIFICATION",
+                        "source": DPAR_SOURCE_NAME,
+                        "url": DPAR_SOURCE_URL,
+                        "start_date": official["start"],
+                        "end_date": official["end"],
+                        "verified_at": now.isoformat(),
+                        "notes": official["notes"],
+                    }],
+                })
+            obj, created_flag = CanonicalCalendarEvent.objects.update_or_create(
+                slug=d_slug,
+                defaults=d_defaults,
+            )
+            if created_flag or obj.slug not in grouped:
+                confirmed_count += 1 if obj.verification_status == "CONFIRMED" else 0
+                hrh_count += 1
+                rmn_count += 1
+                shared_count += 1
+                recurring_count += 1
 
         AuditLog.objects.create(
             actor_username=actor_username,
