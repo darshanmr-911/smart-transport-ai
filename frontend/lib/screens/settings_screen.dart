@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -115,7 +117,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final users = (_usersPayload?['users'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('System, AI & RBAC Settings')),
+      appBar: adaptiveBar(
+        context,
+        title: const Text('System, AI & RBAC Settings'),
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -133,11 +138,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
                                   children: [
                                     const Icon(Icons.account_circle_outlined),
                                     const SizedBox(width: 10),
-                                    Expanded(
+                                    SizedBox(
                                       child: Text(
                                         provider.isAuthenticated
                                             ? '${provider.fullName} (@${provider.username})'
@@ -217,9 +224,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                Row(
+                                FormColumns(
                                   children: [
-                                    Expanded(
+                                    SizedBox(
                                       child: TextField(
                                         controller: _apiCtrl,
                                         decoration: const InputDecoration(
@@ -228,7 +235,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 10),
                                     FilledButton(
                                       onPressed: () {
                                         provider.updateApiBaseUrl(
