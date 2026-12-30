@@ -107,3 +107,19 @@ All screens expose explicit provenance badges distinguishing: `LIVE_DATA`, `OFFI
 **Implemented vs Proposed Live KSRTC Integrations:**
 - *Implemented:* Workbook ingestion, 4-model ML benchmark & forecast, non-event counterfactual surge planner, OR-Tools read-only transfer preview, manual event CRUD/archive/revision workflow, PDF/Excel exports, and clearly labeled simulation mode.
 - *Proposed (not currently connected live):* Authorized KSRTC live passenger API, GPS/vehicle tracking, ETM ticketing feed, live depot fleet/dispatch API, live crew availability feed, and an authorized official event announcement JSON feed (`EVENT_FEED_JSON_URL`).
+
+## Annual Event Calendar (2025–2026) Importer & 2027 Conversion
+
+Apply migration `0005_annual_calendar_events` to create `AnnualCalendarImport`, `CanonicalCalendarEvent`, and `HistoricalCalendarOccurrence` without altering existing workbook or dispatch tables.
+
+### Import Command & API Endpoints
+- **CLI (idempotent):** `python backend/manage.py import_annual_calendar <path-to-workbook.xlsx> [--actor username] [--target-year 2027]`
+- **`GET / POST /api/v2/event-intelligence/import-calendar/`:** List import audits & flagged discrepancies (`GET`), or upload an `.xlsx` annual calendar workbook (`POST` multipart `file`, Manager/Admin).
+- **`PATCH /api/v2/event-intelligence/canonical-events/<id>/`:** Confirm, update dates/depots/category/location, archive, or restore a canonical event (Manager/Admin). Setting `CONFIRMED` requires `confirmed_start_date`, `verification_source`, and a valid http/https `verification_url`; prior states are appended to `previous_dates_json` and `verification_history_json`, and subsequent workbook re-imports preserve administrator confirmations.
+- **`GET / POST /api/v2/event-intelligence/analysis/`:** Now accepts `canonical_event_id` (alongside `series` and `manual_event_id`) and returns `monthly_historical_context` from `PassengerRecord` (separately labeled `HISTORICAL_DATA` to prevent double counting).
+
+### Normalization, Discrepancy Flagging & DPAR 2027 Verification Policy
+- Splits slash-separated monthly cells while preserving single named celebrations containing `&` or `and`.
+- Normalizes spelling/capitalization variants across both worksheets (`Harohalli` / `HRH` and `Ramanagara` / `RMN`) into shared canonical identities while keeping distinct local observances separate (e.g., `Hanuma Jayanti` vs `Hanuman Jayanthi`, `Local Maramma Jathres` vs `Kanakapura and Harohalli Maramma Festival`).
+- Flags Excel auto-converted date anomalies without discarding the raw value (`Ramanagara` Row `29`: `"Sep-25"` stored as `datetime(2026, 9, 25)` with format `d-mmm` inside the 2025 section, validated as `2025-09`).
+- Applies **Government of Karnataka Notification No. DPAR 12 HHL 2026 (21 Nov 2026)** strictly to statewide observances (`19` confirmed). Local Jathres, temple festivals, and district fairs (`25` estimated) are never auto-confirmed from a state holiday list; unconfirmed single-year records (`5`) are grouped under **`Events Awaiting Official Announcement`**.
