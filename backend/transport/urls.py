@@ -18,6 +18,7 @@ from .event_intelligence_views import (
     EventAnalysisPredictionView,
     EventFeedRefreshView,
     EventIntelligenceCalendarView,
+    EventTransferProposalView,
     ManagedEventDetailView,
     ManagedEventListCreateView,
 )
@@ -115,6 +116,7 @@ urlpatterns = [
     path("v2/event-intelligence/manual-events/", ManagedEventListCreateView.as_view(), name="api-v2-ei-manual-list"),
     path("v2/event-intelligence/manual-events/<int:event_id>/", ManagedEventDetailView.as_view(), name="api-v2-ei-manual-detail"),
     path("v2/event-intelligence/analysis/", EventAnalysisPredictionView.as_view(), name="api-v2-ei-analysis"),
+    path("v2/event-intelligence/propose-transfer/", EventTransferProposalView.as_view(), name="api-v2-ei-propose-transfer"),
     # Preserved Core v1 Endpoints
     path("dashboard/", DashboardSummaryView.as_view(), name="api-dashboard"),
     path("calendar/", DemandCalendarView.as_view(), name="api-calendar"),
