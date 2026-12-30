@@ -163,7 +163,7 @@ class HomeDashboardScreen extends StatefulWidget {
   static final List<DashboardModuleItem> modules = [
     DashboardModuleItem(
       title: 'Demand Calendar',
-      subtitle: '12-month grid, Shakthi split & peak days',
+      subtitle: 'Monthly estimates and Shakthi share',
       icon: Icons.calendar_month_rounded,
       accentColor: const Color(0xFF1565C0),
       routeName: '/calendar',
@@ -172,11 +172,12 @@ class HomeDashboardScreen extends StatefulWidget {
     ),
     DashboardModuleItem(
       title: 'Events & Festivals',
-      subtitle: 'Dasara, Deepavali, Jathres & surge %',
+      subtitle: 'Workbook calendar and simulations',
       icon: Icons.festival_rounded,
       accentColor: const Color(0xFFAD1457),
       routeName: '/events',
-      badgeExtractor: (kpis) => '${kpis['upcoming_events_count'] ?? 9} events',
+      badgeExtractor: (kpis) =>
+          '${kpis['upcoming_events_count'] ?? '—'} events',
     ),
     DashboardModuleItem(
       title: 'Route Analytics',
@@ -184,7 +185,7 @@ class HomeDashboardScreen extends StatefulWidget {
       icon: Icons.alt_route_rounded,
       accentColor: const Color(0xFF00796B),
       routeName: '/routes',
-      badgeExtractor: (kpis) => '${kpis['total_routes'] ?? 143} routes',
+      badgeExtractor: (kpis) => '${kpis['total_routes'] ?? '—'} routes',
     ),
     DashboardModuleItem(
       title: 'Fleet Management',
@@ -192,7 +193,7 @@ class HomeDashboardScreen extends StatefulWidget {
       icon: Icons.directions_bus_filled_rounded,
       accentColor: const Color(0xFF283593),
       routeName: '/fleet',
-      badgeExtractor: (kpis) => '${kpis['operating_buses'] ?? 143} active',
+      badgeExtractor: (kpis) => '${kpis['operating_buses'] ?? '—'} active',
     ),
     DashboardModuleItem(
       title: 'AI Recommendations',
@@ -201,16 +202,16 @@ class HomeDashboardScreen extends StatefulWidget {
       accentColor: const Color(0xFF6A1B9A),
       routeName: '/recommendations',
       badgeExtractor: (kpis) =>
-          '+${kpis['additional_buses_needed'] ?? 0} buses',
+          '+${kpis['additional_buses_needed'] ?? '—'} buses',
     ),
     DashboardModuleItem(
       title: 'Live Occupancy',
-      subtitle: 'Real-time 50-seat crowd & simulator',
+      subtitle: 'Simulated crowd and seat capacity',
       icon: Icons.groups_rounded,
       accentColor: const Color(0xFFEF6C00),
       routeName: '/occupancy',
       badgeExtractor: (kpis) =>
-          '${kpis['overloaded_live_buses'] ?? 0} overloaded',
+          '${kpis['overloaded_live_buses'] ?? '—'} overloaded',
     ),
     DashboardModuleItem(
       title: 'Alerts',
@@ -218,7 +219,7 @@ class HomeDashboardScreen extends StatefulWidget {
       icon: Icons.notifications_active_rounded,
       accentColor: const Color(0xFFC62828),
       routeName: '/alerts',
-      badgeExtractor: (kpis) => '${kpis['active_alerts_count'] ?? 0} active',
+      badgeExtractor: (kpis) => '${kpis['active_alerts_count'] ?? '—'} active',
     ),
     DashboardModuleItem(
       title: 'Reports',
@@ -654,7 +655,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                               kpis: kpis,
                               monthLabel:
                                   (dashboard?['month_label'] as String?) ??
-                                  'Oct-2026',
+                                  'Period unavailable',
                               isLoading: provider.isLoadingDashboard,
                             ),
                     ),
