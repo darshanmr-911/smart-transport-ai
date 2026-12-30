@@ -20,4 +20,8 @@ app.conf.beat_schedule = {
         "task": "transport.tasks.retry_pending_notifications_task",
         "schedule": crontab(minute="*/5"),
     },
+    "sync-external-event-feed": {
+        "task": "transport.tasks.sync_external_event_feed_task",
+        "schedule": crontab(minute=0, hour="*/6"),
+    },
 }
