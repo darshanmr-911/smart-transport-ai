@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
@@ -139,13 +141,16 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
           .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
           .replaceAll(RegExp(r'^_+|_+$'), '');
       await FilePicker.saveFile(
-        fileName: 'event_analysis_${safeName.isEmpty ? 'event' : safeName}.$format',
+        fileName:
+            'event_analysis_${safeName.isEmpty ? 'event' : safeName}.$format',
         bytes: bytes,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Exported ${format.toUpperCase()} report for ${widget.eventName}.'),
+          content: Text(
+            'Exported ${format.toUpperCase()} report for ${widget.eventName}.',
+          ),
         ),
       );
     } catch (e) {
@@ -173,7 +178,8 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
     final disclaimer = analysis?['disclaimer'] as String?;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Event Analysis & Forecast'),
         actions: [
           IconButton(
@@ -200,7 +206,8 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 KsrtcLimitationBanner(
-                  message: (analysis?['ksrtc_unavailable_message'] as String?) ??
+                  message:
+                      (analysis?['ksrtc_unavailable_message'] as String?) ??
                       kLiveKsrtcUnavailableMessage,
                 ),
                 const SizedBox(height: 10),
@@ -301,13 +308,19 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                     runSpacing: 8,
                     children: [
                       OutlinedButton.icon(
-                        onPressed: _exporting ? null : () => _exportReport('pdf'),
-                        icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                        onPressed: _exporting
+                            ? null
+                            : () => _exportReport('pdf'),
+                        icon: const Icon(
+                          Icons.picture_as_pdf_rounded,
+                          size: 18,
+                        ),
                         label: const Text('Export PDF'),
                       ),
                       OutlinedButton.icon(
-                        onPressed:
-                            _exporting ? null : () => _exportReport('xlsx'),
+                        onPressed: _exporting
+                            ? null
+                            : () => _exportReport('xlsx'),
                         icon: const Icon(Icons.table_view_rounded, size: 18),
                         label: const Text('Export Excel'),
                       ),
@@ -329,27 +342,25 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
     List<String> provenanceList,
   ) {
     final summary = widget.eventSummary ?? const <String, dynamic>{};
-    final category = (analysis?['event_category'] ??
-            summary['event_type'] ??
-            'Festival')
-        .toString();
-    final location = (analysis?['location_name'] ??
-            summary['location_name'] ??
-            'Karnataka')
-        .toString();
+    final category =
+        (analysis?['event_category'] ?? summary['event_type'] ?? 'Festival')
+            .toString();
+    final location =
+        (analysis?['location_name'] ?? summary['location_name'] ?? 'Karnataka')
+            .toString();
     final start =
         analysis?['target_start_date'] ?? summary['start_date'] ?? '—';
     final end = analysis?['target_end_date'] ?? summary['end_date'] ?? '—';
-    final verification = (analysis?['verification_status'] ??
-            summary['verification_status'] ??
-            'Unconfirmed')
+    final verification =
+        (analysis?['verification_status'] ??
+                summary['verification_status'] ??
+                'Unconfirmed')
+            .toString();
+    final src =
+        (analysis?['information_source'] ?? summary['information_source'] ?? '')
+            .toString();
+    final url = (analysis?['source_url'] ?? summary['source_url'] ?? '')
         .toString();
-    final src = (analysis?['information_source'] ??
-            summary['information_source'] ??
-            '')
-        .toString();
-    final url =
-        (analysis?['source_url'] ?? summary['source_url'] ?? '').toString();
     final depots = ((summary['depots'] as List?) ?? [_depot])
         .map((e) => '$e')
         .toList();
@@ -394,8 +405,8 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
             if (routes.isNotEmpty)
               _infoRow('Affected Routes', routes.take(8).join(', ')),
             if ((analysis?['estimated_period_label'] ??
-                    widget.estimatedPeriodLabel) !=
-                null &&
+                        widget.estimatedPeriodLabel) !=
+                    null &&
                 '${analysis?['estimated_period_label'] ?? widget.estimatedPeriodLabel}'
                     .isNotEmpty)
               _infoRow(
@@ -507,7 +518,8 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                 ),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final initial = DateTime.tryParse(_startCtrl.text.trim()) ??
+                    final initial =
+                        DateTime.tryParse(_startCtrl.text.trim()) ??
                         DateTime(2027, 1, 15);
                     final picked = await showDatePicker(
                       context: context,
@@ -599,7 +611,8 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
     final normal = (analysis['normal_daily_demand'] as num?)?.toDouble() ?? 0;
     final event =
         (analysis['predicted_event_daily_demand'] as num?)?.toDouble() ?? 0;
-    final cap = (analysis['existing_service_capacity'] as num?)?.toDouble() ?? 0;
+    final cap =
+        (analysis['existing_service_capacity'] as num?)?.toDouble() ?? 0;
     final addPax = (analysis['additional_expected_passengers'] as num?) ?? 0;
     final surgePct = analysis['demand_surge_pct'];
     final shakthi = analysis['predicted_shakthi_passengers'];
@@ -626,11 +639,7 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
               children: [
                 _metricTile(theme, 'Normal / Day', '${normal.round()} pax'),
                 _metricTile(theme, 'Event / Day', '${event.round()} pax'),
-                _metricTile(
-                  theme,
-                  'Additional Pax',
-                  '+$addPax',
-                ),
+                _metricTile(theme, 'Additional Pax', '+$addPax'),
                 _metricTile(
                   theme,
                   'Demand Surge',
@@ -641,11 +650,7 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                   'Shakthi (Free)',
                   shakthi != null ? '$shakthi' : '—',
                 ),
-                _metricTile(
-                  theme,
-                  'Non-Shakthi',
-                  paid != null ? '$paid' : '—',
-                ),
+                _metricTile(theme, 'Non-Shakthi', paid != null ? '$paid' : '—'),
               ],
             ),
             const SizedBox(height: 14),
@@ -655,7 +660,10 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                 BarChartData(
                   alignment: BarChartAlignment.spaceAround,
                   maxY: maxY * 1.18,
-                  gridData: const FlGridData(show: true, drawVerticalLine: false),
+                  gridData: const FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                  ),
                   borderData: FlBorderData(show: false),
                   titlesData: FlTitlesData(
                     topTitles: const AxisTitles(
@@ -713,16 +721,16 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
   }
 
   BarChartGroupData _bar(int x, double y, Color color) => BarChartGroupData(
-        x: x,
-        barRods: [
-          BarChartRodData(
-            toY: y,
-            color: color,
-            width: 34,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-          ),
-        ],
-      );
+    x: x,
+    barRods: [
+      BarChartRodData(
+        toY: y,
+        color: color,
+        width: 34,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+      ),
+    ],
+  );
 
   Widget _buildCapacityCard(ThemeData theme, Map<String, dynamic> analysis) {
     final availableBuses = analysis['available_buses'] ?? 0;
@@ -797,7 +805,10 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
               children: [
                 for (final d in entries)
                   Container(
-                    constraints: const BoxConstraints(minWidth: 250, maxWidth: 440),
+                    constraints: const BoxConstraints(
+                      minWidth: 250,
+                      maxWidth: 440,
+                    ),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: theme.colorScheme.surfaceContainerHighest
@@ -816,17 +827,32 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        _infoRow('Normal / Day', '${d['normal_daily_demand'] ?? '—'} pax'),
-                        _infoRow('Event / Day', '${d['predicted_event_daily_demand'] ?? '—'} pax'),
+                        _infoRow(
+                          'Normal / Day',
+                          '${d['normal_daily_demand'] ?? '—'} pax',
+                        ),
+                        _infoRow(
+                          'Event / Day',
+                          '${d['predicted_event_daily_demand'] ?? '—'} pax',
+                        ),
                         _infoRow(
                           'Demand Surge',
                           d['demand_surge_pct'] != null
                               ? '+${d['demand_surge_pct']}%'
                               : 'Baseline only',
                         ),
-                        _infoRow('Available Buses', '${d['available_buses'] ?? 0}'),
-                        _infoRow('Capacity', '${d['existing_service_capacity'] ?? 0} pax'),
-                        _infoRow('Shortage', '${d['estimated_passenger_shortage'] ?? 0} pax'),
+                        _infoRow(
+                          'Available Buses',
+                          '${d['available_buses'] ?? 0}',
+                        ),
+                        _infoRow(
+                          'Capacity',
+                          '${d['existing_service_capacity'] ?? 0} pax',
+                        ),
+                        _infoRow(
+                          'Shortage',
+                          '${d['estimated_passenger_shortage'] ?? 0} pax',
+                        ),
                         _infoRow(
                           'Extra Trips / Buses',
                           '+${d['recommended_additional_trips'] ?? 0} / +${d['recommended_additional_buses'] ?? 0}',
@@ -988,7 +1014,8 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
     Map<String, dynamic> analysis,
   ) {
     final evidence = (analysis['historical_evidence'] as List?) ?? [];
-    final estDates = ((analysis['estimation'] as Map?)?['historical_dates'] as List?) ?? [];
+    final estDates =
+        ((analysis['estimation'] as Map?)?['historical_dates'] as List?) ?? [];
     if (evidence.isEmpty && estDates.isEmpty) return const SizedBox.shrink();
     return Card(
       child: Padding(
@@ -1048,16 +1075,16 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
               '${analysis['model_selected'] ?? analysis['counterfactual_model'] ?? '—'}',
             ),
             _infoRow('Model Version', '${analysis['model_version'] ?? '—'}'),
-            _infoRow('Dataset Version', '${analysis['dataset_version'] ?? '—'}'),
+            _infoRow(
+              'Dataset Version',
+              '${analysis['dataset_version'] ?? '—'}',
+            ),
             _infoRow(
               'Prediction Timestamp',
               '${analysis['prediction_timestamp'] ?? '—'}',
             ),
             if (analysis['prediction_uncertainty'] != null)
-              _infoRow(
-                'Uncertainty',
-                '${analysis['prediction_uncertainty']}',
-              ),
+              _infoRow('Uncertainty', '${analysis['prediction_uncertainty']}'),
             for (final d in disclosures)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -1070,64 +1097,52 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
   }
 
   Widget _tag(ThemeData theme, String label, Color color) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: color.withValues(alpha: 0.35)),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
+    ),
+  );
 
   Widget _infoRow(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 132,
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Text(value, style: const TextStyle(fontSize: 12)),
-            ),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 132,
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
         ),
-      );
+        Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),
+      ],
+    ),
+  );
 
   Widget _metricTile(ThemeData theme, String label, String value) => Container(
-        constraints: const BoxConstraints(minWidth: 128),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(10),
+    constraints: const BoxConstraints(minWidth: 128),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    decoration: BoxDecoration(
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: theme.textTheme.bodySmall?.copyWith(fontSize: 11)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-            ),
-          ],
-        ),
-      );
+      ],
+    ),
+  );
 }
