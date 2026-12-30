@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/theme/app_theme.dart';
 import '../core/utils/formatters.dart';
 import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/status_badge.dart';
@@ -134,6 +135,8 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
         (_provenance?['database_provenance_counts'] as Map<String, dynamic>?) ??
         {};
     final workbooks = (_provenance?['workbooks'] as List<dynamic>?) ?? [];
+    final annualImports =
+        (_provenance?['annual_calendar_imports'] as List<dynamic>?) ?? [];
     final imports = (_importLogs?['imports'] as List<dynamic>?) ?? [];
 
     return Scaffold(
@@ -275,10 +278,25 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
                                         WrapCrossAlignment.center,
                                     children: [
                                       FilterChip(
-                                        label: const Text(
+                                        label: Text(
                                           'Dry-Run Validation Only',
+                                          style: AppTheme.chipLabelStyle(
+                                            Theme.of(context),
+                                            selected: _dryRun,
+                                          ),
                                         ),
                                         selected: _dryRun,
+                                        color: WidgetStatePropertyAll(
+                                          AppTheme.chipBackground(
+                                            Theme.of(context),
+                                            selected: _dryRun,
+                                          ),
+                                        ),
+                                        checkmarkColor: Colors.white,
+                                        side: AppTheme.chipBorder(
+                                          Theme.of(context),
+                                          selected: _dryRun,
+                                        ),
                                         onSelected: (v) =>
                                             setState(() => _dryRun = v),
                                       ),
@@ -339,6 +357,76 @@ class _DatasetImportScreenState extends State<DatasetImportScreen> {
                               ),
                             ),
                           ),
+                        ],
+                        if (annualImports.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          Text(
+                            'Annual Calendar Import & Data Audit (${annualImports.length})',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ...annualImports.map((raw) {
+                            final imp = raw as Map<String, dynamic>;
+                            final discs = (imp['discrepancies'] as List?) ?? [];
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${imp['file_name'] ?? 'Annual Calendar Workbook'}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Unique events: ${imp['unique_events_count']} · '
+                                      'Extracted occurrences: ${imp['extracted_events_count']} · '
+                                      'Monthly entries: ${imp['monthly_entries_count']} · '
+                                      'Imported: ${'${imp['imported_at'] ?? ''}'.replaceFirst('T', ' ').substring(0, ('${imp['imported_at'] ?? ''}'.length).clamp(0, 16))}',
+                                      style: Theme.of(context).textTheme.bodySmall,
+                                    ),
+                                    if (discs.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      for (final d in discs)
+                                        if (d is Map)
+                                          Container(
+                                            width: double.infinity,
+                                            margin: const EdgeInsets.only(top: 4),
+                                            padding: const EdgeInsets.all(9),
+                                            decoration: BoxDecoration(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .surfaceContainerHighest
+                                                  .withValues(alpha: 0.45),
+                                              borderRadius: BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: Theme.of(context).dividerColor,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'Discrepancy · ${d['worksheet']} Row ${d['row_number']}: '
+                                              'original value "${d['raw_value']}" preserved verbatim; '
+                                              'validated section ${d['validated_year_month'] ?? '—'}.',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(fontWeight: FontWeight.w600),
+                                            ),
+                                          ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
                         ],
                         if (imports.isNotEmpty) ...[
                           const SizedBox(height: 16),
