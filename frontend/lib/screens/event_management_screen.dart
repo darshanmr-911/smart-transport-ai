@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -79,6 +81,8 @@ class _EventManagementScreenState extends State<EventManagementScreen> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  itemHeight: null,
                   initialValue: eventType,
                   decoration: const InputDecoration(labelText: 'Event Type'),
                   items:
@@ -100,6 +104,8 @@ class _EventManagementScreenState extends State<EventManagementScreen> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  itemHeight: null,
                   initialValue: depotId,
                   decoration: const InputDecoration(labelText: 'Primary Depot'),
                   items: _depots.map((raw) {
@@ -193,11 +199,11 @@ class _EventManagementScreenState extends State<EventManagementScreen> {
     final events = (_payload?['events'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Large-Scale Event Management'),
         actions: [
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+          BarAction(
             onPressed: () {
               Navigator.of(context).push(
                 SmoothSlideFadeRoute<void>(page: const EventsFestivalsScreen()),
@@ -213,6 +219,7 @@ class _EventManagementScreenState extends State<EventManagementScreen> {
               onPressed: _openCreateEventDialog,
             ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadEvents,
           ),
@@ -253,9 +260,11 @@ class _EventManagementScreenState extends State<EventManagementScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
                                 children: [
-                                  Expanded(
+                                  SizedBox(
                                     child: Text(
                                       '${ev['name']}',
                                       style: const TextStyle(
