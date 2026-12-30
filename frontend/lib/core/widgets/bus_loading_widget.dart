@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 /// Custom animated moving bus loader with parallax skyline/clouds,
@@ -44,13 +45,14 @@ class _BusLoadingWidgetState extends State<BusLoadingWidget>
     final canvasWidth = widget.compact ? 250.0 : 330.0;
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.symmetric(vertical: widget.compact ? 16 : 28),
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
             final t = _controller.value;
-            final pulseOpacity = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(t * 2 * math.pi * 2));
+            final pulseOpacity =
+                0.55 + 0.45 * (0.5 + 0.5 * math.sin(t * 2 * math.pi * 2));
 
             return Column(
               mainAxisSize: MainAxisSize.min,
@@ -63,15 +65,14 @@ class _BusLoadingWidgetState extends State<BusLoadingWidget>
                     gradient: const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xFFE3F2FD),
-                        Color(0xFFF1F8FF),
-                      ],
+                      colors: [Color(0xFFE3F2FD), Color(0xFFF1F8FF)],
                     ),
                     border: Border.all(color: const Color(0xFFBBDEFB)),
                     boxShadow: [
                       BoxShadow(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.08,
+                        ),
                         blurRadius: 16,
                         offset: const Offset(0, 6),
                       ),
@@ -140,7 +141,9 @@ class _MovingBusScenePainter extends CustomPainter {
     // 1. Soft parallax clouds (slow drift right-to-left)
     final cloudPaint = Paint()..color = Colors.white.withValues(alpha: 0.85);
     for (var i = 0; i < 3; i++) {
-      final rawX = ((1.0 - ((progress * 0.5 + i * 0.36) % 1.0)) * (size.width + 80)) - 40;
+      final rawX =
+          ((1.0 - ((progress * 0.5 + i * 0.36) % 1.0)) * (size.width + 80)) -
+          40;
       final cloudY = size.height * (0.18 + (i % 2) * 0.1);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
@@ -161,7 +164,8 @@ class _MovingBusScenePainter extends CustomPainter {
     final cycleSpan = size.width + 60;
     for (var i = 0; i < buildingWidths.length; i++) {
       final baseOffset = (i / buildingWidths.length) * cycleSpan;
-      final bx = cycleSpan - ((progress * cycleSpan + baseOffset) % cycleSpan) - 30;
+      final bx =
+          cycleSpan - ((progress * cycleSpan + baseOffset) % cycleSpan) - 30;
       final bw = buildingWidths[i];
       final bh = buildingHeights[i] * (size.height / 165.0);
       canvas.drawRRect(
@@ -175,9 +179,13 @@ class _MovingBusScenePainter extends CustomPainter {
     }
 
     // Roadside milestone markers scrolling faster
-    final postPaint = Paint()..color = const Color(0xFF64B5F6).withValues(alpha: 0.65);
+    final postPaint = Paint()
+      ..color = const Color(0xFF64B5F6).withValues(alpha: 0.65);
     for (var i = 0; i < 4; i++) {
-      final mx = cycleSpan - (((progress * 2.0 * cycleSpan) + i * (cycleSpan / 4)) % cycleSpan) - 20;
+      final mx =
+          cycleSpan -
+          (((progress * 2.0 * cycleSpan) + i * (cycleSpan / 4)) % cycleSpan) -
+          20;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(mx, roadTop - 13, 5, 13),
@@ -229,11 +237,13 @@ class _MovingBusScenePainter extends CustomPainter {
     final busTop = busBottom - busHeight;
 
     // Bus shadow on road
-    final shadowPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.25);
+    final shadowPaint = Paint()..color = Colors.black.withValues(alpha: 0.25);
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(size.width / 2 + swayX, wheelCenterY + wheelRadius * 0.78),
+        center: Offset(
+          size.width / 2 + swayX,
+          wheelCenterY + wheelRadius * 0.78,
+        ),
         width: busWidth * 0.92,
         height: 7.0 * scale,
       ),
@@ -258,14 +268,20 @@ class _MovingBusScenePainter extends CustomPainter {
       ..lineTo(busLeft + busWidth + 34 * scale, busBottom - 1 * scale)
       ..close();
     final beamPaint = Paint()
-      ..shader = LinearGradient(
-        colors: [
-          const Color(0xFFFFF59D).withValues(alpha: 0.55),
-          const Color(0xFFFFF59D).withValues(alpha: 0.0),
-        ],
-      ).createShader(
-        Rect.fromLTWH(busLeft + busWidth, busBottom - 22 * scale, 36 * scale, 22 * scale),
-      );
+      ..shader =
+          LinearGradient(
+            colors: [
+              const Color(0xFFFFF59D).withValues(alpha: 0.55),
+              const Color(0xFFFFF59D).withValues(alpha: 0.0),
+            ],
+          ).createShader(
+            Rect.fromLTWH(
+              busLeft + busWidth,
+              busBottom - 22 * scale,
+              36 * scale,
+              22 * scale,
+            ),
+          );
     canvas.drawPath(beamPath, beamPaint);
 
     // Bus main body
@@ -341,7 +357,12 @@ class _MovingBusScenePainter extends CustomPainter {
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(busLeft + 1.5 * scale, busBottom - 14 * scale, 3.5 * scale, 8 * scale),
+        Rect.fromLTWH(
+          busLeft + 1.5 * scale,
+          busBottom - 14 * scale,
+          3.5 * scale,
+          8 * scale,
+        ),
         Radius.circular(1.5 * scale),
       ),
       Paint()..color = const Color(0xFFEF4444),
@@ -388,11 +409,7 @@ class _MovingBusScenePainter extends CustomPainter {
       );
     }
     // Hubcap center
-    canvas.drawCircle(
-      center,
-      radius * 0.22,
-      Paint()..color = primaryColor,
-    );
+    canvas.drawCircle(center, radius * 0.22, Paint()..color = primaryColor);
   }
 
   @override
