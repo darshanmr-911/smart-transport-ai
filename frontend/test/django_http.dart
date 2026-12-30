@@ -1,4 +1,6 @@
 // Executed by backend/verify_flutter.py against a disposable loopback server.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_transport_ai/data/services/api_service.dart';
 
@@ -37,6 +39,77 @@ void main() {
         api.fetchSimulationPresets,
       ]) {
         expect(await load(), isNotEmpty);
+      }
+      final path = Platform.environment['STA_DAILY_PACK'];
+      if (path != null) {
+        final imported = await api.uploadDataset(
+          'daily.xlsx',
+          await File(path).readAsBytes(),
+          daily: true,
+        );
+        final model = await api.postJson('/daily/', {
+          'action': 'train',
+          'dataset': imported['dataset'],
+        });
+        final snapshot = await api.getJson('/daily/');
+        expect(snapshot['active']['version'], model['version']);
+        expect(snapshot['status']['state'], 'Completed');
+        final r = snapshot['routes'].first;
+        final day = DateTime.parse(model['end'])
+            .add(const Duration(days: 1))
+            .toIso8601String()
+            .split('T')
+            .first;
+        final args = {
+          'date': day,
+          'minutes': '840',
+          'duration': '90',
+          'turnaround': '10',
+          'lead': '60',
+        };
+        final pred = await api.postJson('/daily/', {
+          ...args,
+          'action': 'forecast',
+          'depot': r['depot'],
+          'schedule': r['schedule'],
+          'trips': r['trips'],
+          'seats': r['seats'],
+          'available': 0,
+        });
+        expect(pred['version'], model['version']);
+        expect(pred['shakthi'] + pred['paid'], pred['passengers']);
+        final plan = await api.postJson('/daily/', {
+          ...args,
+          'action': 'network',
+        });
+        expect(plan['depots'], hasLength(2));
+        for (final kind in [
+          'events',
+          'training',
+          'backtest',
+          'comparison',
+          'validation',
+          'routes',
+          'yearly',
+          'monthly',
+          'depot',
+          'recommendations',
+          'transfers',
+          'fleet',
+        ]) {
+          final preview = await api.getJson('/daily/', {
+            ...args,
+            'report': kind,
+          });
+          expect(preview['rows'], isNotEmpty);
+          for (final fmt in ['pdf', 'xlsx']) {
+            final bytes = await api.dailyReport(kind, fmt, args);
+            expect(
+              String.fromCharCodes(bytes.take(2)),
+              fmt == 'pdf' ? '%P' : 'PK',
+            );
+          }
+        }
       }
       final before = await api.fetchNotifications();
       final result = await api.runSimulation({'preset': 'rcb_match'});
