@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/theme/app_theme.dart';
 import '../core/widgets/provenance_banner.dart';
 import '../providers/transport_provider.dart';
 import 'event_analysis_detail_screen.dart';
@@ -313,16 +314,39 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                     spacing: 8,
                     children: [
                       for (final code in const ['RMN', 'HRH'])
-                        FilterChip(
-                          label: Text(code),
-                          selected: selectedDepots.contains(code),
-                          onSelected: (sel) => setModalState(() {
-                            if (sel) {
-                              selectedDepots.add(code);
-                            } else if (selectedDepots.length > 1) {
-                              selectedDepots.remove(code);
-                            }
-                          }),
+                        Builder(
+                          builder: (chipCtx) {
+                            final chipTheme = Theme.of(chipCtx);
+                            final isSel = selectedDepots.contains(code);
+                            return FilterChip(
+                              label: Text(
+                                code,
+                                style: AppTheme.chipLabelStyle(
+                                  chipTheme,
+                                  selected: isSel,
+                                ),
+                              ),
+                              selected: isSel,
+                              color: WidgetStatePropertyAll(
+                                AppTheme.chipBackground(
+                                  chipTheme,
+                                  selected: isSel,
+                                ),
+                              ),
+                              checkmarkColor: Colors.white,
+                              side: AppTheme.chipBorder(
+                                chipTheme,
+                                selected: isSel,
+                              ),
+                              onSelected: (sel) => setModalState(() {
+                                if (sel) {
+                                  selectedDepots.add(code);
+                                } else if (selectedDepots.length > 1) {
+                                  selectedDepots.remove(code);
+                                }
+                              }),
+                            );
+                          },
                         ),
                     ],
                   ),
@@ -765,16 +789,39 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                     spacing: 8,
                     children: [
                       for (final code in const ['RMN', 'HRH'])
-                        FilterChip(
-                          label: Text(code),
-                          selected: selectedDepots.contains(code),
-                          onSelected: (sel) => setModalState(() {
-                            if (sel) {
-                              selectedDepots.add(code);
-                            } else if (selectedDepots.length > 1) {
-                              selectedDepots.remove(code);
-                            }
-                          }),
+                        Builder(
+                          builder: (chipCtx) {
+                            final chipTheme = Theme.of(chipCtx);
+                            final isSel = selectedDepots.contains(code);
+                            return FilterChip(
+                              label: Text(
+                                code,
+                                style: AppTheme.chipLabelStyle(
+                                  chipTheme,
+                                  selected: isSel,
+                                ),
+                              ),
+                              selected: isSel,
+                              color: WidgetStatePropertyAll(
+                                AppTheme.chipBackground(
+                                  chipTheme,
+                                  selected: isSel,
+                                ),
+                              ),
+                              checkmarkColor: Colors.white,
+                              side: AppTheme.chipBorder(
+                                chipTheme,
+                                selected: isSel,
+                              ),
+                              onSelected: (sel) => setModalState(() {
+                                if (sel) {
+                                  selectedDepots.add(code);
+                                } else if (selectedDepots.length > 1) {
+                                  selectedDepots.remove(code);
+                                }
+                              }),
+                            );
+                          },
                         ),
                     ],
                   ),
@@ -1041,12 +1088,71 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
             ? 'DISCONNECTED'
             : '${conn['connection_status'] ?? 'DATA_UNAVAILABLE'}');
 
+    final yearOptions = <int>{...planYears, targetYear}.toList()..sort();
+    final selectedYearValue = _planningYear ?? targetYear;
+    final statusBreakdown = <String, bool>{
+      'Local Database': conn['local_database_available'] == true ||
+          (confirmed.isNotEmpty || estimated.isNotEmpty || historical.isNotEmpty),
+      'Imported Workbook':
+          conn['imported_workbook_available'] == true || annualSummary != null,
+      'Backend API': conn['backend_api_connected'] != false && _error == null,
+      'External Verification': conn['external_verification_available'] == true,
+      'Live KSRTC Feed': conn['live_ksrtc_connected'] == true,
+    };
+    final timestampsMap = (cal?['timestamps'] is Map)
+        ? (cal!['timestamps'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Upcoming Events'),
           actions: [
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(right: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<int>(
+                    value: yearOptions.contains(selectedYearValue)
+                        ? selectedYearValue
+                        : yearOptions.first,
+                    isDense: true,
+                    dropdownColor: AppTheme.ksrtcRedDark,
+                    iconEnabledColor: Colors.white,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12.5,
+                    ),
+                    items: [
+                      for (final y in yearOptions)
+                        DropdownMenuItem<int>(
+                          value: y,
+                          child: Text(
+                            '$y',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() => _planningYear = v);
+                        _loadCalendar();
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ),
             if (provider.isManagerOrAdmin)
               IconButton(
                 tooltip: 'Import Calendar (.xlsx)',
@@ -1093,65 +1199,37 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                 headerSliverBuilder: (context, _) => [
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          ConnectionStatusStrip(
+                          CompactDataStatusBar(
                             connectionState: connState,
+                            summaryMessage: _error ?? (conn['message'] as String?),
                             dashboardRefreshedAt:
                                 cal?['dashboard_refreshed_at'] as String?,
                             sourceObservationPeriod:
                                 cal?['source_observation_period'] as String?,
                             staleWarning: conn['stale_warning'] == true,
-                            detailMessage: _error ?? (conn['message'] as String?),
                             onRefresh: _manualRefresh,
-                          ),
-                          const SizedBox(height: 8),
-                          KsrtcLimitationBanner(
-                            message:
+                            infoButtonLabel: discrepancies.isNotEmpty
+                                ? 'Data Info & Audit (${discrepancies.length})'
+                                : 'View Data Info',
+                            ksrtcLimitationMessage:
                                 (cal?['ksrtc_unavailable_message'] as String?) ??
                                     kLiveKsrtcUnavailableMessage,
+                            requiredIntegrations:
+                                ((cal?['required_ksrtc_integrations'] as List?) ??
+                                        const [])
+                                    .map((e) => '$e')
+                                    .toList(),
+                            statusBreakdown: statusBreakdown,
+                            timestamps: timestampsMap,
+                            discrepancies: discrepancies,
+                            technicalDetail: conn['technical_detail'] as String?,
+                            recentSyncHistory:
+                                (conn['recent_history'] as List?) ?? const [],
                           ),
-                          if (discrepancies.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFFF3E0),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: const Color(0xFFFFB74D),
-                                ),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Icon(
-                                    Icons.warning_amber_rounded,
-                                    size: 16,
-                                    color: Color(0xFFE65100),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      'Source date discrepancy flagged (${discrepancies.length}): '
-                                      '${(discrepancies.first as Map)['worksheet']} Row ${(discrepancies.first as Map)['row_number']} '
-                                      'preserved verbatim and validated against its calendar section.',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: Color(0xFF5D4037),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: 8),
                           _buildDepotFilterBar(
                             theme,
@@ -1251,14 +1329,38 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     'December',
   ];
 
+  Widget _themeChoiceChip(
+    ThemeData theme, {
+    required String label,
+    required bool selected,
+    required ValueChanged<bool> onSelected,
+  }) {
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: AppTheme.chipLabelStyle(theme, selected: selected),
+      ),
+      selected: selected,
+      showCheckmark: false,
+      color: WidgetStatePropertyAll(
+        AppTheme.chipBackground(theme, selected: selected),
+      ),
+      selectedColor: AppTheme.chipBackground(theme, selected: true),
+      backgroundColor: AppTheme.chipBackground(theme, selected: false),
+      side: AppTheme.chipBorder(theme, selected: selected),
+      labelStyle: AppTheme.chipLabelStyle(theme, selected: selected),
+      onSelected: onSelected,
+    );
+  }
+
   Widget _buildDepotFilterBar(ThemeData theme, Map depotCounts) {
     final allC = depotCounts['ALL'];
     final hrhC = depotCounts['HRH'];
     final rmnC = depotCounts['RMN'];
     final items = <(String code, String label)>[
       ('All', allC != null ? 'All Depots ($allC)' : 'All Depots'),
-      ('HRH', hrhC != null ? 'Harohalli Depot ($hrhC)' : 'Harohalli Depot'),
-      ('RMN', rmnC != null ? 'Ramanagara Depot ($rmnC)' : 'Ramanagara Depot'),
+      ('HRH', hrhC != null ? 'Harohalli ($hrhC)' : 'Harohalli'),
+      ('RMN', rmnC != null ? 'Ramanagara ($rmnC)' : 'Ramanagara'),
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -1267,8 +1369,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
           for (final (code, label) in items)
             Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(label),
+              child: _themeChoiceChip(
+                theme,
+                label: label,
                 selected: _depot == code,
                 onSelected: (_) {
                   setState(() => _depot = code);
@@ -1292,8 +1395,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              label: const Text('All Months'),
+            child: _themeChoiceChip(
+              theme,
+              label: 'All Months',
               selected: _month == null,
               onSelected: (_) {
                 setState(() => _month = null);
@@ -1304,12 +1408,11 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
           for (var m = 1; m <= 12; m++)
             Padding(
               padding: const EdgeInsets.only(right: 6),
-              child: ChoiceChip(
-                label: Text(
-                  monthCounts['$m'] is Map
-                      ? '${_months[m - 1]} (${(monthCounts['$m'] as Map)['total'] ?? 0})'
-                      : _months[m - 1],
-                ),
+              child: _themeChoiceChip(
+                theme,
+                label: monthCounts['$m'] is Map
+                    ? '${_fullMonths[m - 1]} (${(monthCounts['$m'] as Map)['total'] ?? 0})'
+                    : _fullMonths[m - 1],
                 selected: _month == m,
                 onSelected: (_) {
                   setState(() => _month = m);
@@ -1375,55 +1478,61 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 280,
-              child: TextField(
-                controller: _searchCtrl,
-                decoration: InputDecoration(
-                  isDense: true,
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                  labelText: 'Search events, locations, or depots',
-                  suffixIcon: _search.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 16),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _search = '');
-                            _loadCalendar();
-                          },
-                        )
-                      : null,
+        TextField(
+          controller: _searchCtrl,
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: 18),
+            labelText: 'Search events, locations, or depots',
+            suffixIcon: _search.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.clear, size: 16),
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      setState(() => _search = '');
+                      _loadCalendar();
+                    },
+                  )
+                : null,
+          ),
+          onSubmitted: (v) {
+            setState(() => _search = v.trim());
+            _loadCalendar();
+          },
+          onChanged: (v) => setState(() => _search = v.trim()),
+        ),
+        const SizedBox(height: 6),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final st in const ['All', 'Upcoming', 'Ongoing', 'Past'])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: _themeChoiceChip(
+                    theme,
+                    label: st,
+                    selected: _chronoStatus == st,
+                    onSelected: (_) {
+                      setState(() => _chronoStatus = st);
+                      _loadCalendar();
+                    },
+                  ),
                 ),
-                onSubmitted: (v) {
-                  setState(() => _search = v.trim());
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                ),
+                onPressed: () {
+                  setState(() => _sortBy = _sortBy == 'date' ? 'demand' : 'date');
                   _loadCalendar();
                 },
-                onChanged: (v) => setState(() => _search = v.trim()),
+                icon: const Icon(Icons.sort_rounded, size: 16),
+                label: Text(_sortBy == 'date' ? 'Sort: Date' : 'Sort: Demand'),
               ),
-            ),
-            for (final st in const ['All', 'Upcoming', 'Ongoing', 'Past'])
-              ChoiceChip(
-                label: Text(st),
-                selected: _chronoStatus == st,
-                onSelected: (_) {
-                  setState(() => _chronoStatus = st);
-                  _loadCalendar();
-                },
-              ),
-            OutlinedButton.icon(
-              onPressed: () {
-                setState(() => _sortBy = _sortBy == 'date' ? 'demand' : 'date');
-                _loadCalendar();
-              },
-              icon: const Icon(Icons.sort_rounded, size: 16),
-              label: Text(_sortBy == 'date' ? 'Sort: Date' : 'Sort: Demand'),
-            ),
-          ],
+            ],
+          ),
         ),
         if (_showFilters) ...[
           const SizedBox(height: 8),
@@ -1757,8 +1866,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
               'Historical Year:',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
-            ChoiceChip(
-              label: const Text('All Years'),
+            _themeChoiceChip(
+              theme,
+              label: 'All Years',
               selected: _historicalYear == null,
               onSelected: (_) {
                 setState(() => _historicalYear = null);
@@ -1766,8 +1876,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
               },
             ),
             for (final y in histYears)
-              ChoiceChip(
-                label: Text('$y'),
+              _themeChoiceChip(
+                theme,
+                label: '$y',
                 selected: _historicalYear == y,
                 onSelected: (_) {
                   setState(() => _historicalYear = y);
@@ -2079,20 +2190,24 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
     );
   }
 
-  Widget _badge(String label, Color color) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
+  Widget _badge(String label, Color color) {
+    final theme = Theme.of(context);
+    final fg = AppTheme.accentText(theme, color);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: theme.brightness == Brightness.dark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: fg.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: fg,
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-      );
+      ),
+    );
+  }
 }
