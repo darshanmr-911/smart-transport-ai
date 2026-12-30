@@ -10,20 +10,24 @@ class EventAnalysisDetailScreen extends StatefulWidget {
   const EventAnalysisDetailScreen({
     super.key,
     this.series,
+    this.canonicalEventId,
     this.manualEventId,
     required this.eventName,
     this.initialDepot = 'HRH',
     this.initialStartDate,
     this.initialEndDate,
+    this.estimatedPeriodLabel,
     this.eventSummary,
   });
 
   final String? series;
+  final int? canonicalEventId;
   final int? manualEventId;
   final String eventName;
   final String initialDepot;
   final String? initialStartDate;
   final String? initialEndDate;
+  final String? estimatedPeriodLabel;
   final Map<String, dynamic>? eventSummary;
 
   @override
@@ -76,6 +80,8 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
       final payload = <String, dynamic>{
         if (widget.series != null && widget.series!.isNotEmpty)
           'series': widget.series,
+        if (widget.canonicalEventId != null)
+          'canonical_event_id': widget.canonicalEventId,
         if (widget.manualEventId != null)
           'manual_event_id': widget.manualEventId,
         'depot': _depot,
@@ -115,6 +121,7 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
     try {
       final bytes = await api.downloadEventAnalysisReport(
         series: widget.series,
+        canonicalEventId: widget.canonicalEventId,
         manualEventId: widget.manualEventId,
         depot: _depot,
         format: format,
@@ -283,6 +290,7 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                     _buildSchedulesCard(theme, analysis),
                   ],
                   const SizedBox(height: 12),
+                  _buildMonthlyContextCard(theme, analysis),
                   _buildHistoricalEvidenceCard(theme, analysis),
                   const SizedBox(height: 12),
                   _buildModelProvenanceCard(theme, analysis),
@@ -373,6 +381,8 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                       ? const Color(0xFF1B5E20)
                       : const Color(0xFFE65100),
                 ),
+                if (analysis?['is_scenario_based'] == true)
+                  _tag(theme, 'Scenario Estimate', const Color(0xFF6A1B9A)),
                 for (final p in provenanceList) ProvenanceChip(provenance: p),
               ],
             ),
@@ -382,6 +392,15 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
             _infoRow('Affected Depots', depots.join(', ')),
             if (routes.isNotEmpty)
               _infoRow('Affected Routes', routes.take(8).join(', ')),
+            if ((analysis?['estimated_period_label'] ??
+                    widget.estimatedPeriodLabel) !=
+                null &&
+                '${analysis?['estimated_period_label'] ?? widget.estimatedPeriodLabel}'
+                    .isNotEmpty)
+              _infoRow(
+                'Estimated Period',
+                '${analysis?['estimated_period_label'] ?? widget.estimatedPeriodLabel}',
+              ),
             if (src.isNotEmpty) _infoRow('Source', src),
             if (url.isNotEmpty) _infoRow('Source URL', url),
           ],
@@ -484,6 +503,30 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                   label: Text(
                     _loading ? 'Predicting...' : 'Generate Prediction',
                   ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final initial = DateTime.tryParse(_startCtrl.text.trim()) ??
+                        DateTime(2027, 1, 15);
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: initial.year < 2027
+                          ? DateTime(2027, initial.month, initial.day)
+                          : initial,
+                      firstDate: DateTime(2027, 1, 1),
+                      lastDate: DateTime(2030, 12, 31),
+                    );
+                    if (picked != null && mounted) {
+                      final iso =
+                          '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                      setState(() {
+                        _startCtrl.text = iso;
+                        _endCtrl.text = iso;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                  label: const Text('Pick Hypothetical Date'),
                 ),
                 OutlinedButton.icon(
                   onPressed: (_exporting || _analysis == null)
@@ -806,6 +849,55 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMonthlyContextCard(
+    ThemeData theme,
+    Map<String, dynamic> analysis,
+  ) {
+    final rows = (analysis['monthly_historical_context'] as List?) ?? [];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Monthly Historical Demand Context',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const ProvenanceChip(provenance: 'HISTORICAL_DATA'),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Source: Official depot monthly workbooks (kept separate from synthetic daily schedules to avoid double counting).',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 6),
+            for (final r in rows.take(8))
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  "${(r as Map)['depot']} · ${r['month_name']} ${r['year']}: "
+                  "${r['total_passengers']} pax (Shakthi: ${r['shakthi_passengers']}, "
+                  "Paid: ${r['non_shakthi_passengers']})",
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
           ],
         ),
       ),
