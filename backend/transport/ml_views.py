@@ -122,7 +122,7 @@ class MLIntervalDemandPredictView(APIView):
         data = request.data
         raw_date = data.get("target_date")
         try:
-            t_date = date.fromisoformat(str(raw_date)) if raw_date else date(2026, 10, 18)
+            t_date = date.fromisoformat(str(raw_date)) if raw_date else date.today()
         except ValueError:
             return Response(
                 {"detail": "Invalid target_date format. Use YYYY-MM-DD."},
@@ -196,9 +196,9 @@ class HighLowDemandRoutesView(APIView):
         time_slot = request.query_params.get("time_slot") or "FULL_DAY"
         raw_date = request.query_params.get("target_date")
         try:
-            t_date = date.fromisoformat(raw_date) if raw_date else date(2026, 10, 18)
+            t_date = date.fromisoformat(raw_date) if raw_date else date.today()
         except ValueError:
-            t_date = date(2026, 10, 18)
+            return Response({"detail": "Use YYYY-MM-DD"}, status=400)
 
         qs = Route.objects.select_related("depot").filter(is_active=True)
         if depot_name and depot_name.lower() not in ("all", "all depots"):
