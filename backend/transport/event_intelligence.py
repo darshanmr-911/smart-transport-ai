@@ -311,8 +311,47 @@ def _serialize_manual_event(
     }
 
 
+def _build_separated_timestamps(
+    *,
+    historical_observation_period: str,
+    active_info: dict[str, Any] | None,
+    feed_status: dict[str, Any],
+) -> dict[str, str | None]:
+    """Return distinct timestamps separating historical period, imports, training, verification, sync, and UI refresh."""
+    latest_imp = AnnualCalendarImport.objects.first()
+    canonical_verified = (
+        CanonicalCalendarEvent.objects.filter(last_verified_at__isnull=False)
+        .order_by("-last_verified_at")
+        .values_list("last_verified_at", flat=True)
+        .first()
+    )
+    manual_verified = (
+        ManagedCalendarEvent.objects.filter(last_verified_at__isnull=False)
+        .order_by("-last_verified_at")
+        .values_list("last_verified_at", flat=True)
+        .first()
+    )
+    verified_candidates = [dt for dt in (canonical_verified, manual_verified) if dt is not None]
+    last_verified_at = max(verified_candidates).isoformat() if verified_candidates else None
+    model_trained_at = None
+    if active_info:
+        for key in ("trained_at", "trained", "created_at", "updated_at"):
+            val = active_info.get(key)
+            if val:
+                model_trained_at = str(val)
+                break
+    return {
+        "historical_observation_period": historical_observation_period,
+        "dataset_imported_at": latest_imp.imported_at.isoformat() if latest_imp else None,
+        "model_trained_at": model_trained_at,
+        "last_event_verified_at": last_verified_at,
+        "last_external_sync_at": feed_status.get("last_successful_update"),
+        "ui_refreshed_at": ist_now().isoformat(),
+    }
+
+
 def get_feed_status() -> dict[str, Any]:
-    """Return latest external event feed connection state and stale-data warning."""
+    """Return separated local DB, workbook, API, external feed, and KSRTC availability plus freshness status."""
     configured_url = os.getenv("EVENT_FEED_JSON_URL", "").strip()
     is_configured = bool(configured_url)
     latest = EventFeedSyncLog.objects.first()
@@ -321,33 +360,52 @@ def get_feed_status() -> dict[str, Any]:
     ).first()
     now = timezone.now()
 
+    canonical_count = CanonicalCalendarEvent.objects.filter(is_archived=False).count()
+    workbook_count = WorkbookEvent.objects.count()
+    manual_count = ManagedCalendarEvent.objects.filter(is_archived=False).count()
+    local_event_count = canonical_count if canonical_count > 0 else (workbook_count + manual_count)
+    local_database_available = local_event_count > 0
+    imported_workbook_available = AnnualCalendarImport.objects.exists() or workbook_count > 0
+    recent_history = [
+        {
+            "id": lg.id,
+            "trigger_type": lg.trigger_type,
+            "connection_status": lg.connection_status,
+            "events_checked_count": lg.events_checked_count,
+            "events_updated_count": lg.events_updated_count,
+            "status_message": lg.status_message,
+            "error_detail": lg.error_detail,
+            "checked_at": lg.checked_at.isoformat(),
+        }
+        for lg in EventFeedSyncLog.objects.all()[:8]
+    ]
+
     if not is_configured:
         return {
             "is_external_configured": False,
-            "connection_status": "DATA_UNAVAILABLE",
-            "source_name": "No external official event feed connected",
+            "connection_status": "LOCAL_AVAILABLE" if local_database_available else "DATA_UNAVAILABLE",
+            "local_database_available": local_database_available,
+            "local_event_count": local_event_count,
+            "imported_workbook_available": imported_workbook_available,
+            "backend_api_connected": True,
+            "external_verification_available": False,
+            "live_ksrtc_connected": False,
+            "source_name": "Local database & imported calendar" if local_database_available else "No external official event feed connected",
             "source_url": "",
             "automatic_verification_available": False,
-            "stale_warning": True,
+            "stale_warning": False,
             "message": (
-                "Automatic external verification is unavailable because no authorized "
-                "EVENT_FEED_JSON_URL source is configured. Administrators can verify events manually."
+                "Event calendar available — external verification unavailable."
+                if local_database_available
+                else "No local event records imported and no external verification source connected."
+            ),
+            "technical_detail": (
+                "External verification feed (EVENT_FEED_JSON_URL) is not configured. "
+                "Local database records, imported workbooks, estimates, and manual verification remain available."
             ),
             "last_checked_at": latest.checked_at.isoformat() if latest else None,
             "last_successful_update": last_ok.last_successful_at.isoformat() if (last_ok and last_ok.last_successful_at) else None,
-            "recent_history": [
-                {
-                    "id": lg.id,
-                    "trigger_type": lg.trigger_type,
-                    "connection_status": lg.connection_status,
-                    "events_checked_count": lg.events_checked_count,
-                    "events_updated_count": lg.events_updated_count,
-                    "status_message": lg.status_message,
-                    "error_detail": lg.error_detail,
-                    "checked_at": lg.checked_at.isoformat(),
-                }
-                for lg in EventFeedSyncLog.objects.all()[:8]
-            ],
+            "recent_history": recent_history,
         }
 
     stale = True
@@ -361,26 +419,21 @@ def get_feed_status() -> dict[str, Any]:
     return {
         "is_external_configured": True,
         "connection_status": status_code,
+        "local_database_available": local_database_available,
+        "local_event_count": local_event_count,
+        "imported_workbook_available": imported_workbook_available,
+        "backend_api_connected": True,
+        "external_verification_available": status_code == "CONNECTED",
+        "live_ksrtc_connected": False,
         "source_name": latest.source_name if latest else "Configured Official Event Feed",
         "source_url": configured_url,
         "automatic_verification_available": status_code == "CONNECTED",
         "stale_warning": stale,
         "message": latest.status_message if latest else "External feed configured; awaiting initial sync.",
+        "technical_detail": f"External verification feed configured ({configured_url}). Status: {status_code}.",
         "last_checked_at": latest.checked_at.isoformat() if latest else None,
         "last_successful_update": last_ok.last_successful_at.isoformat() if (last_ok and last_ok.last_successful_at) else None,
-        "recent_history": [
-            {
-                "id": lg.id,
-                "trigger_type": lg.trigger_type,
-                "connection_status": lg.connection_status,
-                "events_checked_count": lg.events_checked_count,
-                "events_updated_count": lg.events_updated_count,
-                "status_message": lg.status_message,
-                "error_detail": lg.error_detail,
-                "checked_at": lg.checked_at.isoformat(),
-            }
-            for lg in EventFeedSyncLog.objects.all()[:8]
-        ],
+        "recent_history": recent_history,
     }
 
 
@@ -1104,13 +1157,19 @@ def build_event_calendar(
 
     awaiting_count = sum(1 for e in ai_estimated if e.get("estimation_status") == "Awaiting Announcement")
     recurring_est_count = sum(1 for e in ai_estimated if e.get("estimation_status") == "AI-Estimated")
+    source_period = f"{active_info['start']} to {active_info['end']}" if active_info else "Unavailable"
+    feed_status = get_feed_status()
+    timestamps = _build_separated_timestamps(
+        historical_observation_period=source_period,
+        active_info=active_info,
+        feed_status=feed_status,
+    )
 
     return {
         "as_of_date_ist": today.isoformat(),
-        "dashboard_refreshed_at": ist_now().isoformat(),
-        "source_observation_period": (
-            f"{active_info['start']} to {active_info['end']}" if active_info else "Unavailable"
-        ),
+        "dashboard_refreshed_at": timestamps["ui_refreshed_at"],
+        "source_observation_period": source_period,
+        "timestamps": timestamps,
         "target_year": plan_year,
         "dataset_version": dataset_id[:16] if dataset_id else None,
         "model_version": active_info.get("version") if active_info else None,
@@ -1120,7 +1179,7 @@ def build_event_calendar(
         "ksrtc_unavailable_message": LIVE_KSRTC_UNAVAILABLE_MESSAGE,
         "required_ksrtc_integrations": REQUIRED_KSRTC_INTEGRATIONS,
         "provenance_definitions": PROVENANCE_DEFINITIONS,
-        "connection_status": get_feed_status(),
+        "connection_status": feed_status,
         "counts": {
             "confirmed_upcoming": len(confirmed_upcoming),
             "ai_estimated_total": len(ai_estimated),
@@ -1356,12 +1415,23 @@ def _build_canonical_event_calendar(
             "rmn": m_rmn,
         }
 
+    source_period = (
+        f"{active_info['start']} to {active_info['end']}"
+        if active_info
+        else "2025-01 to 2026-12 (Annual Calendar)"
+    )
+    feed_status = get_feed_status()
+    timestamps = _build_separated_timestamps(
+        historical_observation_period=source_period,
+        active_info=active_info,
+        feed_status=feed_status,
+    )
+
     return {
         "as_of_date_ist": today.isoformat(),
-        "dashboard_refreshed_at": ist_now().isoformat(),
-        "source_observation_period": (
-            f"{active_info['start']} to {active_info['end']}" if active_info else "2025-01 to 2026-12 (Annual Calendar)"
-        ),
+        "dashboard_refreshed_at": timestamps["ui_refreshed_at"],
+        "source_observation_period": source_period,
+        "timestamps": timestamps,
         "target_year": plan_year,
         "dataset_version": dataset_id[:16] if dataset_id else None,
         "model_version": active_info.get("version") if active_info else None,
@@ -1371,7 +1441,7 @@ def _build_canonical_event_calendar(
         "ksrtc_unavailable_message": LIVE_KSRTC_UNAVAILABLE_MESSAGE,
         "required_ksrtc_integrations": REQUIRED_KSRTC_INTEGRATIONS,
         "provenance_definitions": PROVENANCE_DEFINITIONS,
-        "connection_status": get_feed_status(),
+        "connection_status": feed_status,
         "annual_calendar_summary": annual_summary,
         "month_counts": month_counts,
         "depot_counts": depot_counts,
