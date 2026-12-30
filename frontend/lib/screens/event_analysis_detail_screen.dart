@@ -284,6 +284,7 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                     _buildDemandComparisonCard(theme, analysis),
                     const SizedBox(height: 12),
                     _buildCapacityCard(theme, analysis),
+                    _buildDepotBreakdownCard(theme, analysis),
                     const SizedBox(height: 12),
                     _buildTransferCard(theme, analysis),
                     const SizedBox(height: 12),
@@ -724,6 +725,7 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
       );
 
   Widget _buildCapacityCard(ThemeData theme, Map<String, dynamic> analysis) {
+    final availableBuses = analysis['available_buses'] ?? 0;
     final existing = analysis['existing_service_capacity'] ?? 0;
     final shortage = analysis['estimated_passenger_shortage'] ?? 0;
     final extraTrips = analysis['recommended_additional_trips'] ?? 0;
@@ -745,6 +747,7 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
               spacing: 10,
               runSpacing: 10,
               children: [
+                _metricTile(theme, 'Available Buses', '$availableBuses'),
                 _metricTile(theme, 'Existing Capacity', '$existing pax'),
                 _metricTile(theme, 'Est. Shortage', '$shortage pax'),
                 _metricTile(theme, 'Extra Trips', '+$extraTrips'),
@@ -756,6 +759,82 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
               'Additional physical buses are computed separately from additional trips '
               'using trip duration, turnaround time, and vehicle reuse cycles.',
               style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDepotBreakdownCard(
+    ThemeData theme,
+    Map<String, dynamic> analysis,
+  ) {
+    final breakdown = analysis['depot_breakdown'] as Map?;
+    if (breakdown == null || breakdown.isEmpty) return const SizedBox.shrink();
+    final entries = breakdown.entries
+        .where((e) => e.value is Map)
+        .map((e) => (e.value as Map).cast<String, dynamic>())
+        .toList();
+    if (entries.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Depot-Wise Prediction Breakdown (Harohalli vs Ramanagara)',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              children: [
+                for (final d in entries)
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 250, maxWidth: 440),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: theme.dividerColor),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${d['depot_name'] ?? d['depot']} Depot (${d['depot']})',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _infoRow('Normal / Day', '${d['normal_daily_demand'] ?? '—'} pax'),
+                        _infoRow('Event / Day', '${d['predicted_event_daily_demand'] ?? '—'} pax'),
+                        _infoRow(
+                          'Demand Surge',
+                          d['demand_surge_pct'] != null
+                              ? '+${d['demand_surge_pct']}%'
+                              : 'Baseline only',
+                        ),
+                        _infoRow('Available Buses', '${d['available_buses'] ?? 0}'),
+                        _infoRow('Capacity', '${d['existing_service_capacity'] ?? 0} pax'),
+                        _infoRow('Shortage', '${d['estimated_passenger_shortage'] ?? 0} pax'),
+                        _infoRow(
+                          'Extra Trips / Buses',
+                          '+${d['recommended_additional_trips'] ?? 0} / +${d['recommended_additional_buses'] ?? 0}',
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
