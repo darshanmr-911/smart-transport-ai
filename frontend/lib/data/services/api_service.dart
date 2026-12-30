@@ -404,6 +404,58 @@ class ApiService {
   Future<Map<String, dynamic>> fetchDatasetProvenance() =>
       getJson('/datasets/provenance/');
 
+  Future<Map<String, dynamic>> uploadDataset(
+    String name,
+    Uint8List bytes, {
+    required bool daily,
+    bool dryRun = true,
+    String sheet = '',
+  }) async {
+    final endpoint = daily ? '/daily/' : '/datasets/import/';
+    final response = await _send(endpoint, () async {
+      final request = http.MultipartRequest('POST', _buildUri(endpoint))
+        ..headers.addAll(_headers())
+        ..fields.addAll(
+          daily
+              ? {'action': 'upload'}
+              : {'dry_run': dryRun.toString(), 'sheet_name': sheet},
+        )
+        ..files.add(
+          http.MultipartFile.fromBytes('file', bytes, filename: name),
+        );
+      return http.Response.fromStream(
+        await request.send().timeout(const Duration(minutes: 2)),
+      );
+    });
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        response.statusCode,
+        _extractError(response, endpoint),
+      );
+    }
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  Future<Uint8List> dailyReport(String kind, String format) async {
+    const endpoint = '/daily/';
+    final response = await _send(
+      endpoint,
+      () => http
+          .get(
+            _buildUri(endpoint, {'report': kind, 'export': format}),
+            headers: _headers(),
+          )
+          .timeout(const Duration(seconds: 30)),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(
+        response.statusCode,
+        _extractError(response, endpoint),
+      );
+    }
+    return response.bodyBytes;
+  }
+
   Future<Map<String, dynamic>> fetchDatasetImportLogs() =>
       getJson('/datasets/import/');
 
