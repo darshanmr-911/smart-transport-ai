@@ -129,6 +129,10 @@ class DatasetImportPipelineTests(TestCase):
         buf.seek(0)
 
         mgr_headers = self._auth_header("mysuru_mgr")
+        denied = self.client.post("/api/datasets/import/", {
+            "file": SimpleUploadedFile("mysuru_nov2026.xlsx", buf.getvalue())
+        }, **mgr_headers)
+        self.assertEqual(denied.status_code, 403)
         xlsx_file = SimpleUploadedFile(
             "mysuru_nov2026.xlsx",
             buf.getvalue(),
@@ -137,7 +141,7 @@ class DatasetImportPipelineTests(TestCase):
         ok_res = self.client.post(
             "/api/datasets/import/",
             {"file": xlsx_file},
-            **mgr_headers,
+            **self._auth_header("superadmin"),
         )
         self.assertEqual(ok_res.status_code, 201, ok_res.content)
         self.assertEqual(ok_res.json()["rows_imported"], 1)
