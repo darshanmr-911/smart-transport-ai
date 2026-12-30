@@ -7,6 +7,7 @@ import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
+import 'daily_screen.dart';
 
 class EventsFestivalsScreen extends StatefulWidget {
   const EventsFestivalsScreen({super.key});
@@ -64,6 +65,12 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
       appBar: AppBar(
         title: const Text('Events & Festivals Surge Predictor'),
         actions: [
+          IconButton(
+            tooltip: 'Daily demand and event calendar',
+            icon: const Icon(Icons.calendar_month),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const DailyScreen())),
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadEvents,
