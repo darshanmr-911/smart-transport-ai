@@ -435,13 +435,12 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
+            FormColumns(
               children: [
                 SizedBox(
-                  width: 118,
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: _depot,
                     decoration: const InputDecoration(labelText: 'Depot'),
                     items: const ['HRH', 'RMN']
@@ -453,7 +452,6 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 150,
                   child: TextField(
                     controller: _startCtrl,
                     decoration: const InputDecoration(
@@ -462,7 +460,6 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 150,
                   child: TextField(
                     controller: _endCtrl,
                     decoration: const InputDecoration(
@@ -471,7 +468,6 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 104,
                   child: TextField(
                     controller: _minutesCtrl,
                     keyboardType: TextInputType.number,
@@ -479,7 +475,6 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 104,
                   child: TextField(
                     controller: _durationCtrl,
                     keyboardType: TextInputType.number,
@@ -487,7 +482,6 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 104,
                   child: TextField(
                     controller: _turnaroundCtrl,
                     keyboardType: TextInputType.number,
@@ -495,7 +489,6 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 104,
                   child: TextField(
                     controller: _leadCtrl,
                     keyboardType: TextInputType.number,
