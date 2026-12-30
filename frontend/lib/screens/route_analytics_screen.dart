@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -101,10 +103,12 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
               .toList();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Route-Wise Demand Prediction'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadRoutes,
           ),
@@ -114,119 +118,123 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1100),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      FilterHeaderBar(
-                        showWeather: true,
-                        showPeriod: true,
-                        onFilterChanged: _loadRoutes,
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              onSubmitted: (_) => _loadRoutes(),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                filled: true,
-                                prefixIcon: const Icon(
-                                  Icons.search_rounded,
-                                  size: 20,
-                                ),
-                                hintText: 'Search route, schedule (SCCH), origin or destination...',
-                                suffixIcon: _searchController.text.isNotEmpty
-                                    ? IconButton(
-                                        icon: const Icon(Icons.clear, size: 18),
-                                        onPressed: () {
-                                          _searchController.clear();
-                                          _loadRoutes();
-                                        },
-                                      )
-                                    : null,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFE2E8F0),
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FilterHeaderBar(
+                          showWeather: true,
+                          showPeriod: true,
+                          onFilterChanged: _loadRoutes,
+                        ),
+                        const SizedBox(height: 10),
+                        FormColumns(
+                          children: [
+                            SizedBox(
+                              child: TextField(
+                                controller: _searchController,
+                                onSubmitted: (_) => _loadRoutes(),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  filled: true,
+                                  prefixIcon: const Icon(
+                                    Icons.search_rounded,
+                                    size: 20,
+                                  ),
+                                  hintText: 'Search route, schedule (SCCH), origin or destination...',
+                                  suffixIcon: _searchController.text.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(
+                                            Icons.clear,
+                                            size: 18,
+                                          ),
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            _loadRoutes();
+                                          },
+                                        )
+                                      : null,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: const BorderSide(
+                                      color: Color(0xFFE2E8F0),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: _loadRoutes,
-                            child: const Text('Filter'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            const Text(
-                              'Service: ',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
+                            FilledButton(
+                              onPressed: _loadRoutes,
+                              child: const Text('Filter'),
                             ),
-                            ..._serviceTypes.map((st) {
-                              final selected = _selectedServiceType == st;
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: ChoiceChip(
-                                  label: Text(st),
-                                  selected: selected,
-                                  showCheckmark: false,
-                                  visualDensity: VisualDensity.compact,
-                                  onSelected: (_) {
-                                    setState(() => _selectedServiceType = st);
-                                    _loadRoutes();
-                                  },
-                                ),
-                              );
-                            }),
-                            const SizedBox(width: 10),
-                            const Text(
-                              'Demand: ',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            ..._badgeFilters.map((bf) {
-                              final selected = _selectedBadgeFilter == bf;
-                              final countLabel = bf == 'All'
-                                  ? '${allRoutes.length}'
-                                  : '${badgeCounts[bf] ?? 0}';
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: FilterChip(
-                                  label: Text('$bf ($countLabel)'),
-                                  selected: selected,
-                                  showCheckmark: false,
-                                  visualDensity: VisualDensity.compact,
-                                  onSelected: (_) {
-                                    setState(() => _selectedBadgeFilter = bf);
-                                  },
-                                ),
-                              );
-                            }),
                           ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              const Text(
+                                'Service: ',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              ..._serviceTypes.map((st) {
+                                final selected = _selectedServiceType == st;
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ChoiceChip(
+                                    label: Text(st),
+                                    selected: selected,
+                                    showCheckmark: false,
+                                    visualDensity: VisualDensity.compact,
+                                    onSelected: (_) {
+                                      setState(() => _selectedServiceType = st);
+                                      _loadRoutes();
+                                    },
+                                  ),
+                                );
+                              }),
+                              const SizedBox(width: 10),
+                              const Text(
+                                'Demand: ',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              ..._badgeFilters.map((bf) {
+                                final selected = _selectedBadgeFilter == bf;
+                                final countLabel = bf == 'All'
+                                    ? '${allRoutes.length}'
+                                    : '${badgeCounts[bf] ?? 0}';
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: FilterChip(
+                                    label: Text('$bf ($countLabel)'),
+                                    selected: selected,
+                                    showCheckmark: false,
+                                    visualDensity: VisualDensity.compact,
+                                    onSelected: (_) {
+                                      setState(() => _selectedBadgeFilter = bf);
+                                    },
+                                  ),
+                                );
+                              }),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                Expanded(
+                SliverToBoxAdapter(
                   child: _isLoading && _routesData == null
                       ? const BusLoadingWidget(
                           message: 'Analyzing route-wise passenger demand...',
@@ -238,6 +246,9 @@ class _RouteAnalyticsScreenState extends State<RouteAnalyticsScreen> {
                           child: Text('No routes match the selected filters.'),
                         )
                       : ListView.builder(
+                          shrinkWrap: true,
+                          primary: false,
+                          physics: const NeverScrollableScrollPhysics(),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 6,
@@ -282,7 +293,9 @@ class _RoutePredictionTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -307,7 +320,7 @@ class _RoutePredictionTile extends StatelessWidget {
                   label: (route['service_type'] as String?) ?? 'Ordinary',
                   compact: true,
                 ),
-                const Spacer(),
+
                 StatusBadge(label: badge),
               ],
             ),
