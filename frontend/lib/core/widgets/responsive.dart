@@ -157,6 +157,8 @@ class BarAction extends StatelessWidget {
 AppBar adaptiveBar(
   BuildContext context, {
   required Text title,
+  PreferredSizeWidget? bottom,
+  Widget? logo,
   List<Widget> actions = const [],
 }) {
   final width = MediaQuery.sizeOf(context).width;
@@ -205,18 +207,48 @@ AppBar adaptiveBar(
       (Theme.of(context).appBarTheme.titleTextStyle ??
               Theme.of(context).textTheme.titleLarge!)
           .copyWith(fontSize: 18);
-  final painter = TextPainter(
-    text: TextSpan(text: title.data, style: style),
-    textDirection: Directionality.of(context),
-    textScaler: scaler,
-  )..layout(maxWidth: (width - 96 - visible.length * 52).clamp(60.0, width));
+  final painter =
+      TextPainter(
+        text: TextSpan(text: title.data, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout(
+        maxWidth:
+            (width -
+                    80 -
+                    (logo == null ? 0 : 38) -
+                    visible.fold<double>(
+                      0,
+                      (total, item) =>
+                          total +
+                          (item is Center
+                              ? scaler.scale(70) + 24
+                              : item is BarAction
+                              ? scaler.scale(150)
+                              : 52),
+                    ))
+                .clamp(60.0, width),
+      );
   final height = (painter.height + 16).clamp(kToolbarHeight, double.infinity);
   final lines = painter.computeLineMetrics().length;
   painter.dispose();
   return AppBar(
+    bottom: bottom,
     titleSpacing: 8,
     toolbarHeight: height,
-    title: Text(title.data!, style: style, softWrap: true, maxLines: lines),
+    title: Row(
+      children: [
+        if (logo != null) ...[logo, const SizedBox(width: 8)],
+        Expanded(
+          child: Text(
+            title.data!,
+            style: style,
+            softWrap: true,
+            maxLines: lines,
+          ),
+        ),
+      ],
+    ),
     actions: visible,
   );
 }
