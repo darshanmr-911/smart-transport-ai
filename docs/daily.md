@@ -2,13 +2,14 @@
 
 ## Start and use
 
-Follow the [project setup](../README.md) for Django, database migrations, demo depots and Flutter. Run Flutter dependency resolution with `flutter pub get`. No new database migration is needed. Use a private, persistent writable volume at `backend/machine_learning/artifacts/daily` on a single Unix host. This directory contains private source workbooks and executable model artifacts. Restrict write access to the application account. Never copy untrusted joblib files there.
+Follow the [project setup](../README.md) for Django, database migrations, demo depots and Flutter. Run Flutter dependency resolution with `flutter pub get`. Apply migration `0003_event_evidence` to create the isolated `WorkbookEvent` and `EventReview` tables (no existing dispatch tables are altered). Use a private, persistent writable volume at `backend/machine_learning/artifacts/daily` on a single Unix host. This directory contains private source workbooks and executable model artifacts. Restrict write access to the application account. Never copy untrusted joblib files there.
 
-1. Sign in as a super administrator. Open Dataset Import → Daily demand. Upload the synthetic XLSX pack (16 MB maximum, 120 MB expanded). Required tabs are 1_Daily_Schedule_Data and 2_Event_Master with headers on row five. The pack is private and excluded from Git.
+1. Sign in as a super administrator. Open Dataset Import → Daily demand. Upload the synthetic XLSX pack (16 MB maximum, 120 MB expanded). Required tabs are 1_Daily_Schedule_Data and 2_Event_Master with headers on row five. Optional auxiliary tabs (`3_Special_Ops_Log`, `4_Schedule_Master`, `5_Fleet_Master`, `6_Depot_Daily_Fleet`, `7_Depot_Distance`, `8_Daily_Context`, `9_Data_Audit`) are joined into immutable `WorkbookEvent` evidence records without adding to passenger sums. The pack is private and excluded from Git.
 2. Review the preview, row counts and dates. Choose Train Models. The server records each stage and serializes writes using a file lock. The request runs synchronously and can be polled from a second worker. Successful versions remain available under Version history → Restore.
 3. Open Forecast a schedule. Search by schedule, service, depot or endpoint and choose a day beyond coverage. The last recorded trip and seat counts are editable scenario inputs. Enter spare buses, operating minutes, trip minutes and turnaround for capacity estimates.
-4. Open Reports and fleet planning for date ranges, depot or schedule filters, network scenarios and PDF or Excel downloads. Open a calendar entry for a comparison. The calendar uses India time. Historical entries are never projected into another year.
-5. Keep monthly files in the monthly CSV/XLSX importer. Use the worksheet selector and validation first. Existing keys are skipped and conflicting totals rejected. At least two of total, free and paid are required. Confirm a correction separately before any replacement.
+4. Open **Upcoming Events** to search the workbook calendar, record append-only `EventReview` verification revisions for 2027 (Super Admin only), and run read-only **Explainable Surge Plans** combining the non-event counterfactual baseline (`normal_model`), historical synthetic event associations, smart bus capacity recommendations, and two-depot OR-Tools transfer previews.
+5. Open Reports and fleet planning for date ranges, depot or schedule filters, network scenarios, `event_evidence`, and PDF or Excel downloads. Open a calendar entry for a comparison. The calendar uses India time. Historical entries are never projected into another year.
+6. Keep monthly files in the monthly CSV/XLSX importer. Use the worksheet selector and validation first. Existing keys are skipped and conflicting totals rejected. At least two of total, free and paid are required. Confirm a correction separately before any replacement.
 
 ## Daily API
 
@@ -16,37 +17,43 @@ Use existing JWT authentication. All paths below are relative to `/api/daily/`.
 
 | Method | Inputs | Result |
 |---|---|---|
-| GET | optional schedule | Active model, route options, workbook events and evaluation. Admins also receive import and run history |
+| GET | optional schedule | Active model, route options, workbook events, `evidence` (with `EventReview` revisions) and evaluation. Admins also receive import and run history |
 | GET | status=1 | Admin training steps and timestamps |
-| POST multipart | action=upload, file | Validated daily snapshot, SHA-256 version and preview |
-| POST JSON | action=train, dataset | Train the previewed version, validate, persist, reload and forecast before activation |
+| POST multipart | action=upload, file | Validated daily snapshot, SHA-256 version, `WorkbookEvent` extraction and preview |
+| POST JSON | action=train, dataset | Benchmark `Mean`, `Weekday`, `Ridge`, and `Forest`; fit non-event `normal_model`; validate, persist, reload and forecast before activation |
 | POST JSON | action=rollback, version | Restore a completed run |
 | POST JSON | action=forecast, date, depot, schedule | Baseline, estimated split and schedule-specific 90th percentile absolute test error |
 | POST JSON | action=network, date, minutes, duration, turnaround, lead | Read-only two-depot OR-Tools preview |
+| POST JSON | action=event_plan, series, depot, start, end, optional minutes, duration, turnaround, lead | Read-only explainable surge plan using `normal_model`, historical workbook evidence, capacity math, and OR-Tools transfer preview |
+| POST JSON | action=review_event, series, year, verification, start, end, source, url (Admin only) | Append-only `EventReview` revision (`Confirmed`, `Tentative`, `Unconfirmed`, `Cancelled`) with `AuditLog` entry |
 | GET | report, optional export=pdf or xlsx | JSON preview or attachment |
 
-Use ISO dates, string schedules and HRH or RMN. For capacity add trips, seats, available, minutes, duration and turnaround to the forecast body. The report names are events, training, backtest, validation, comparison, monthly, yearly, depot, routes, fleet, recommendations and transfers. Validation and comparison require admin access. Supply date and optional inclusive end for future reports (366 days maximum). Filter schedules with depot, schedule and service. Events support year and depot. Recommendations use a single date and minutes, duration, turnaround. Transfers also require lead and cover both depots. Existing bus utilization and monthly exports remain available at the original reporting endpoints.
+Use ISO dates, string schedules and HRH or RMN. For capacity add trips, seats, available, minutes, duration and turnaround to the forecast body. The report names are `events`, `event_evidence`, `training`, `backtest`, `validation`, `comparison`, `monthly`, `yearly`, `depot`, `routes`, `fleet`, `recommendations` and `transfers`. Validation and comparison require admin access. Supply date and optional inclusive end for future reports (366 days maximum). Filter schedules with depot, schedule and service. Events and `event_evidence` support year and depot. Recommendations use a single date and minutes, duration, turnaround. Transfers also require lead and cover both depots. Existing bus utilization and monthly exports remain available at the original reporting endpoints.
 
 ## Training evidence
 
 See the [52-sheet audit](../DATA_AUDIT.md). The daily series is synthetic throughout. Two monthly uploads reproduce the existing files exactly. Monthly totals overlap daily records and remain separate. Each daily upload is a complete snapshot. Exact duplicate rows are collapsed. Conflicting schedule days, changing route identity, inconsistent counts or missing required values block ingestion. Training requires at least 60 dates and full schedule coverage across dates.
 
-Local run `5943064d508c422c82f2c05e8a0ef59b`, 30 Dec 2026 at 21:56 IST, dataset SHA-256 prefix `8eab67927323aca3`. Event analysis through refitting took 0.992 seconds, excluding workbook parsing. The same data on a different machine will produce a different run ID and duration.
+Local run `530a969ad8b64b29b58f0438be724309`, 30 Dec 2026 at 22:41 IST, dataset SHA-256 prefix `8eab67927323aca3`. Event analysis through refitting took 2.121 seconds, excluding workbook parsing. Non-event counterfactual fit used `35,035` schedule-day rows (all event intervals excluded for affected depots). The same data on a different machine will produce a different run ID and duration.
 
 | 2026 period | Schedule days | Purpose |
 |---|---:|---|
 | Jan 1 – Sep 12 | 36,465 | Fit candidates |
 | Sep 13 – Nov 6 | 7,865 | Select by minimum RMSE |
-| Nov 7 – Dec 31 | 7,865 | Test winner after fitting through Nov 6 |
+| Nov 7 – Dec 31 | 7,865 | Evaluate all frozen candidates on unseen future block |
 
 | Model and split | MAE | MSE | RMSE | MAPE | R² |
 |---|---:|---:|---:|---:|---:|
 | Schedule mean, validation | 108.83 | 18,112.99 | 134.58 | 24.16% | 0.8061 |
 | Schedule weekday mean, validation | 104.55 | 16,439.61 | 128.22 | 23.35% | 0.8240 |
+| Ridge regression, validation | 105.69 | 16,718.42 | 129.30 | 23.83% | 0.8210 |
 | Random forest, validation | 100.06 | 16,912.86 | 130.05 | 21.07% | 0.8189 |
-| Schedule weekday mean, test | 74.63 | 10,528.93 | 102.61 | 14.80% | 0.8871 |
+| Schedule mean, test | 85.41 | 13,188.01 | 114.84 | 16.67% | 0.8586 |
+| Schedule weekday mean (selected), test | 74.63 | 10,528.93 | 102.61 | 14.80% | 0.8871 |
+| Ridge regression, test | 83.03 | 11,425.83 | 106.89 | 18.62% | 0.8775 |
+| Random forest, test | 72.82 | 10,500.58 | 102.47 | 13.57% | 0.8875 |
 
-The forest had lower validation MAE. The weekday mean had lower RMSE and won under the stated rule. The earlier daily run gave the same held-out results. The existing monthly model has different targets and periods, so a direct error ranking would be misleading. The deployed daily model refits all dates. Free ridership is estimated using each schedule's historical share. Paid ridership is the remainder. The error percentile is descriptive, without a guarantee of future coverage. Weather and observed trip outcomes are excluded from daily training.
+The schedule weekday mean had the lowest validation RMSE (`128.22`) and won under the pre-registered selection rule (test RMSE `102.61`, MAE `74.63`, R² `0.8871`). On the held-out test block, Random Forest achieved marginally lower RMSE (`102.47`) and MAE (`72.82`), showing why keeping selection strictly frozen on validation avoids test-set peeking. The deployed daily model refits all dates. Free ridership is estimated using each schedule's historical share. Paid ridership is the remainder. The error percentile is descriptive, without a guarantee of future coverage. Weather and observed trip outcomes are excluded from daily training.
 
 ## Event and fleet interpretation
 
