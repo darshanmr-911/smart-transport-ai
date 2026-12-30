@@ -222,6 +222,8 @@ void main() {
           final calBoth = await api.fetchEventIntelligenceCalendar({
             'depot': 'BOTH',
           });
+          expect((calBoth['month_counts'] as Map), hasLength(12));
+          expect((calBoth['depot_counts'] as Map), isNotEmpty);
           expect((calBoth['confirmed_upcoming'] as List), isNotEmpty);
           final estList = (calBoth['ai_estimated'] as List).cast<Map>();
           expect(estList, isNotEmpty);
@@ -236,6 +238,11 @@ void main() {
             'end_date': '2027-02-14',
           });
           expect(canonicalAnalysis['normal_daily_demand'], isNotNull);
+          expect(canonicalAnalysis['available_buses'], isA<int>());
+          expect(
+            (canonicalAnalysis['depot_breakdown'] as Map).keys,
+            containsAll(['HRH', 'RMN']),
+          );
           expect(canonicalAnalysis['monthly_historical_context'], isA<List>());
           for (final fmt in ['pdf', 'xlsx']) {
             final bytes = await api.downloadEventAnalysisReport(
