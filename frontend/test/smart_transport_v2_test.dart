@@ -82,7 +82,7 @@ void main() {
   );
 
   testWidgets(
-    'Overview Dashboard exposes all 24 classic + v2 dynamic fleet modules and navigation drawer',
+    'Overview Dashboard exposes all 25 classic + v2 dynamic fleet modules and navigation drawer',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 2400);
       tester.view.devicePixelRatio = 1.0;
@@ -120,6 +120,13 @@ void main() {
       expect(find.text('Allocation History'), findsOneWidget);
       expect(find.text('Dataset Import'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
+
+      expect(find.text('Upcoming Events'), findsOneWidget);
+      await tester.tap(find.text('Upcoming Events'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Refresh events'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       // Open navigation drawer
       final ScaffoldState scaffold = tester.firstState(find.byType(Scaffold));
