@@ -5,8 +5,10 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/animations/smooth_page_route.dart';
 import '../core/widgets/provenance_banner.dart';
 import '../providers/transport_provider.dart';
+import 'transfer_approval_screen.dart';
 
 class EventAnalysisDetailScreen extends StatefulWidget {
   const EventAnalysisDetailScreen({
@@ -47,9 +49,12 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
   final _leadCtrl = TextEditingController(text: '60');
 
   Map<String, dynamic>? _analysis;
+  Map<String, dynamic>? _proposalResult;
   bool _loading = false;
   bool _exporting = false;
+  bool _submittingProposal = false;
   String? _error;
+  String? _proposalError;
 
   @override
   void initState() {
@@ -861,26 +866,83 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
     );
   }
 
+  Future<void> _submitTransferProposal() async {
+    final provider = context.read<TransportProvider>();
+    setState(() {
+      _submittingProposal = true;
+      _proposalError = null;
+      _proposalResult = null;
+    });
+    try {
+      final res = await provider.api.proposeEventTransfer({
+        if (widget.series != null && widget.series!.isNotEmpty)
+          'series': widget.series,
+        if (widget.canonicalEventId != null)
+          'canonical_event_id': widget.canonicalEventId,
+        if (widget.manualEventId != null)
+          'manual_event_id': widget.manualEventId,
+        'depot': _depot,
+        if (_startCtrl.text.trim().isNotEmpty)
+          'start_date': _startCtrl.text.trim(),
+        if (_endCtrl.text.trim().isNotEmpty) 'end_date': _endCtrl.text.trim(),
+        'minutes': int.tryParse(_minutesCtrl.text.trim()) ?? 840,
+        'duration': int.tryParse(_durationCtrl.text.trim()) ?? 90,
+        'turnaround': int.tryParse(_turnaroundCtrl.text.trim()) ?? 10,
+        'lead': int.tryParse(_leadCtrl.text.trim()) ?? 60,
+      });
+      await provider.refreshUnreadNotifications();
+      if (!mounted) return;
+      setState(() => _proposalResult = res);
+      final created = (res['created_transfers'] as List?) ?? [];
+      final msg = created.isNotEmpty
+          ? 'Submitted ${created.length} transfer proposal(s) for manager approval.'
+          : '${res['reason'] ?? 'No feasible transfer proposal could be generated.'}';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _proposalError = e.toString());
+    } finally {
+      if (mounted) setState(() => _submittingProposal = false);
+    }
+  }
+
   Widget _buildTransferCard(ThemeData theme, Map<String, dynamic> analysis) {
+    final provider = context.watch<TransportProvider>();
     final preview = analysis['inter_depot_transfers'] as Map?;
     final allocs = (preview?['allocations'] as List?) ?? [];
     final shortageAfter = preview?['shortage'] ?? 0;
+    final extraBuses =
+        (analysis['recommended_additional_buses'] as num?)?.toInt() ?? 0;
+    final isScenario = analysis['is_scenario_based'] == true;
+    final createdTransfers =
+        (_proposalResult?['created_transfers'] as List?) ?? [];
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Inter-Depot Transfer Preview (Read-Only)',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Inter-Depot Transfer Optimization',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                ProvenanceChip(
+                  provenance: isScenario ? 'ESTIMATED_DATA' : 'AI_PREDICTION',
+                ),
+              ],
             ),
             const SizedBox(height: 6),
             if (allocs.isEmpty)
               Text(
-                'No inter-depot transfer proposed. Remaining shortage: $shortageAfter buses.',
+                'No inter-depot transfer proposed in read-only preview. Remaining shortage: $shortageAfter buses.',
                 style: theme.textTheme.bodySmall,
               )
             else
@@ -888,11 +950,99 @@ class _EventAnalysisDetailScreenState extends State<EventAnalysisDetailScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    "${(a as Map)['source_depot_name']} -> ${a['destination_depot_name']}: "
+                    "${(a as Map)['source_depot_name']} → ${a['destination_depot_name']}: "
                     "${a['allocated_buses']} bus(es) (est. ${a['estimated_travel_mins']} min)",
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
+            const SizedBox(height: 6),
+            Text(
+              isScenario
+                  ? 'Proposals from estimated event dates are labeled as AI-Estimated Scenarios (synthetic-trained forecast) and require manager approval before dispatch.'
+                  : 'Proposals enter Pending Approval and notify concerned depot managers; buses are never auto-dispatched.',
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+            ),
+            if (_proposalError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _proposalError!,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (_proposalResult != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.45,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: theme.dividerColor),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (createdTransfers.isNotEmpty) ...[
+                      Text(
+                        'Submitted ${createdTransfers.length} proposal(s) for approval:',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      for (final raw in createdTransfers)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            '• ${(raw as Map)['transfer_code']}: ${raw['source_depot_name']} → ${raw['destination_label']} (${raw['buses_count']} buses, ${raw['lifecycle_status']})',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                    ] else
+                      Text(
+                        '${_proposalResult!['reason'] ?? 'No feasible transfer proposal generated.'}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (provider.isManagerOrAdmin)
+                  FilledButton.icon(
+                    onPressed: (_submittingProposal || extraBuses <= 0)
+                        ? null
+                        : _submitTransferProposal,
+                    icon: const Icon(Icons.send_rounded, size: 17),
+                    label: Text(
+                      _submittingProposal
+                          ? 'Submitting...'
+                          : (extraBuses > 0
+                              ? 'Submit Transfer Proposal for Approval'
+                              : 'No Extra Buses Needed'),
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    SmoothSlideFadeRoute(page: const TransferApprovalScreen()),
+                  ),
+                  icon: const Icon(Icons.approval_rounded, size: 17),
+                  label: const Text('Open Transfer Approvals'),
+                ),
+              ],
+            ),
           ],
         ),
       ),
