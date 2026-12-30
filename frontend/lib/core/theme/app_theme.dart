@@ -87,8 +87,13 @@ class AppTheme {
           return const BorderSide(color: Color(0xFFD5DDE5));
         }),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(
-          color: Color(0xFF1E293B),
+        labelStyle: TextStyle(
+          color: WidgetStateColor.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return Colors.white;
+            }
+            return const Color(0xFF1E293B);
+          }),
           fontWeight: FontWeight.w600,
           fontSize: 12.5,
         ),
@@ -225,8 +230,13 @@ class AppTheme {
           return const BorderSide(color: Color(0xFF45515E));
         }),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(
-          color: Color(0xFFF1F5F9),
+        labelStyle: TextStyle(
+          color: WidgetStateColor.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return Colors.white;
+            }
+            return const Color(0xFFF1F5F9);
+          }),
           fontWeight: FontWeight.w600,
           fontSize: 12.5,
         ),
