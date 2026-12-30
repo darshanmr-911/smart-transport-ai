@@ -267,6 +267,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: status,
                     decoration: const InputDecoration(
                       labelText: 'Verification Status',
@@ -537,6 +539,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: verification,
                     decoration: const InputDecoration(
                       labelText: 'Verification Status',
@@ -867,6 +871,8 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: verification,
                     decoration: const InputDecoration(
                       labelText: 'Verification Status',
@@ -1589,16 +1595,14 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
               ),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            child: FormColumns(
               children: [
                 SizedBox(
-                  width: 140,
                   child: DropdownButtonFormField<int?>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: _planningYear,
-                    isDense: true,
+                    isDense: false,
                     decoration: const InputDecoration(labelText: 'Plan Year'),
                     items: [
                       const DropdownMenuItem(
@@ -1615,10 +1619,11 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 130,
                   child: DropdownButtonFormField<int?>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: _month,
-                    isDense: true,
+                    isDense: false,
                     decoration: const InputDecoration(labelText: 'Month'),
                     items: [
                       const DropdownMenuItem(value: null, child: Text('All')),
@@ -1632,12 +1637,13 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 150,
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: categories.contains(_category)
                         ? _category
                         : 'All',
-                    isDense: true,
+                    isDense: false,
                     decoration: const InputDecoration(labelText: 'Category'),
                     items: categories
                         .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -1651,10 +1657,11 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 145,
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: _depot,
-                    isDense: true,
+                    isDense: false,
                     decoration: const InputDecoration(labelText: 'Depot'),
                     items: const [
                       DropdownMenuItem(value: 'All', child: Text('All Depots')),
@@ -1674,10 +1681,11 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 190,
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    itemHeight: null,
                     initialValue: _verification,
-                    isDense: true,
+                    isDense: false,
                     decoration: const InputDecoration(
                       labelText: 'Verification',
                     ),
@@ -1694,7 +1702,10 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                               'TENTATIVE',
                             ]
                             .map(
-                              (s) => DropdownMenuItem(value: s, child: Text(s)),
+                              (s) => DropdownMenuItem(
+                                value: s,
+                                child: Text(displayLabel(s)),
+                              ),
                             )
                             .toList(),
                     onChanged: (v) {
@@ -1706,11 +1717,10 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 150,
                   child: TextField(
                     controller: _routeCtrl,
                     decoration: const InputDecoration(
-                      isDense: true,
+                      isDense: false,
                       labelText: 'Route filter',
                     ),
                     onSubmitted: (v) {
