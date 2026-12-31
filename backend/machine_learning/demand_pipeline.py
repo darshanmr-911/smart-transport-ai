@@ -300,7 +300,12 @@ def train_and_evaluate_demand_models(trained_by: User | None = None) -> dict[str
         "pipeline": best_pipeline,
         "trained_at": datetime.now().isoformat(),
     }
-    joblib.dump(bundle, artifact_file)
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory(dir=artifact_file.parent) as folder:
+        pending = Path(folder) / "model.joblib"
+        joblib.dump(bundle, pending)
+        joblib.load(pending)
+        pending.replace(artifact_file)
 
     provenance_note = (
         "Trained on depot route sheets (Ramanagara Oct-2026 & Harohalli Aug-2026 actual route-wise sheets + "
@@ -354,8 +359,7 @@ def load_or_train_best_bundle() -> dict[str, Any]:
             return joblib.load(path)
         except Exception:
             pass
-    train_and_evaluate_demand_models()
-    return joblib.load(path)
+    return {"best_model_name": "Untrained", "latest_route_lags": {}}
 
 
 def classify_route_demand_level(daily_passengers: int) -> str:
@@ -384,7 +388,7 @@ def predict_route_interval_demand(
     bundle: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Predict passenger demand and required/shortage/surplus buses for a route & future time interval."""
-    t_date = target_date or date(2026, 10, 18)
+    t_date = target_date or date.today()
     slot_key = time_slot if time_slot in TIME_SLOT_SHARES else "FULL_DAY"
     slot_share, slot_label = TIME_SLOT_SHARES[slot_key]
     weather_key = normalize_weather(weather)
@@ -419,7 +423,7 @@ def predict_route_interval_demand(
                 }
             ]
         )
-        monthly_ml_pred = float(max(300.0, bundle["pipeline"].predict(X_one)[0]))
+        monthly_ml_pred = float(max(0.0, bundle["pipeline"].predict(X_one)[0]))
         model_used = bundle["best_model_name"]
     else:
         # Route outside the 2 historical Excel workbooks (e.g., Kanakapura / Mysuru / Stadium Metro routes):

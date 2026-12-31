@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +9,8 @@ import '../core/widgets/bus_loading_widget.dart';
 import '../core/widgets/filter_header_bar.dart';
 import '../core/widgets/status_badge.dart';
 import '../providers/transport_provider.dart';
+import 'daily_screen.dart';
+import 'event_references.dart';
 
 class EventsFestivalsScreen extends StatefulWidget {
   const EventsFestivalsScreen({super.key});
@@ -17,6 +21,8 @@ class EventsFestivalsScreen extends StatefulWidget {
 
 class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
   Map<String, dynamic>? _eventsPayload;
+  List _calendar = [];
+  int? _planningYear;
   bool _isLoading = true;
   String? _error;
 
@@ -33,6 +39,13 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
       _error = null;
     });
     try {
+      final daily = await provider.api.getJson('/daily/');
+      if (!mounted) return;
+      setState(() {
+        _calendar = daily['active']?['events'] ?? [];
+        final end = daily['active']?['end'];
+        _planningYear = end == null ? null : DateTime.parse(end).year + 1;
+      });
       final res = await provider.api.fetchEvents(
         depot: provider.apiDepot,
         weather: provider.selectedWeather,
@@ -61,10 +74,18 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
     final events = (_eventsPayload?['events'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Events & Festivals Surge Predictor'),
+      appBar: adaptiveBar(
+        context,
+        title: const Text('Events & Festivals'),
         actions: [
           IconButton(
+            tooltip: 'Daily demand and event calendar',
+            icon: const Icon(Icons.calendar_month),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const DailyScreen())),
+          ),
+          IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadEvents,
           ),
@@ -82,6 +103,22 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (_calendar.isNotEmpty)
+                      EventReferences(
+                        events: _calendar,
+                        year:
+                            _planningYear ??
+                            context.read<TransportProvider>().selectedYear,
+                      ),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.calendar_month),
+                      label: const Text(
+                        'Open workbook calendar and measured changes',
+                      ),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const DailyScreen()),
+                      ),
+                    ),
                     FilterHeaderBar(
                       showWeather: true,
                       onFilterChanged: _loadEvents,
@@ -113,7 +150,7 @@ class _EventsFestivalsScreenState extends State<EventsFestivalsScreen> {
                         _EventSurgeChartCard(events: events),
                       const SizedBox(height: 14),
                       Text(
-                        'Upcoming Festivals, Jathres & Campus Events (${events.length})',
+                        'Legacy simulations (${events.length})',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -268,8 +305,10 @@ class _EventSurgeCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
@@ -283,7 +322,7 @@ class _EventSurgeCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
+                SizedBox(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

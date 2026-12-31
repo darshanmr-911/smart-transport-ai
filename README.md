@@ -1,10 +1,22 @@
 # Smart Transport AI
 
+## Daily demand, 2027 event intelligence, and planning
+
+Open **Dataset Import → Daily demand** for administrator upload, 4-model training (`Mean`, `Weekday`, `Ridge`, `Forest`) and rollback. Open **Upcoming Events** to browse the **3-tab IST Event Calendar** (**Confirmed Upcoming**, **AI-Estimated 2027**, **Historical 2025–2026**), filter by search/status/year/month/date-range/category/depot/route/verification/sort, manage manual events (add/edit with date revision history, soft-archive/restore, and Admin-only delete), record append-only `EventReview` 2027 date verifications, and open the **Event Analysis & Forecast** screen (`EventAnalysisDetailScreen`) with a Normal vs Event vs Capacity `fl_chart` comparison, separate trip vs physical bus counts, OR-Tools inter-depot transfer preview, provenance badges, and PDF/Excel report exports.
+
+All screens clearly distinguish **Historical**, **Official**, **Source-Derived**, **Synthetic**, **Estimated**, **AI Prediction**, **Simulated**, and **Live** data. Live KSRTC passenger counts, GPS tracking, ETM ticketing, live fleet/dispatch, live crew availability, and external official event feeds (`EVENT_FEED_JSON_URL`) are **not currently connected live**; the dashboard displays explicit unavailable/simulation banners and separates UI refresh timestamps from source observation periods.
+
+The daily workflow uses Django, pandas, scikit-learn, OR-Tools, Celery, and Flutter, reusing existing JWT roles and report generators (including `event_evidence` and `event_analysis` PDF/Excel exports).
+
+The [dataset audit](DATA_AUDIT.md) covers 52 worksheets. Both monthly uploads duplicate the repository history. Keep the 2,607 monthly observations separate from the private pack of 52,195 synthetic schedule days. Auxiliary workbook tabs (`3_Special_Ops_Log`, `4_Schedule_Master`, `5_Fleet_Master`, `6_Depot_Daily_Fleet`, `7_Depot_Distance`, `8_Daily_Context`, `9_Data_Audit`) are joined into immutable `WorkbookEvent` evidence records without inflating passenger totals. Its 48 event intervals end in 2026; unconfirmed 2027 recurrence references stay separated from verified `EventReview` dates.
+
+The schedule weekday average won on validation RMSE (`128.22`). On 7,865 held-out synthetic schedule days it achieved MAE `74.63`, RMSE `102.61`, and R² `0.8871` (compared alongside `Mean`, `Ridge`, and `Forest` on the frozen validation split). These errors describe simulated demand. Baseline daily forecasts omit unvalidated festival adjustments, while read-only surge plans clearly label synthetic historical event associations. See the [training evidence, API and setup](docs/daily.md) for the full 4-model comparison, event analysis, capacity formulas, verification workflow, and test commands.
+
 ## Dynamic fleet optimization
 
 The Flutter client includes the original eight modules and sixteen fleet, demand and administration modules. Django serves forecasts, simulation, approval requests and notification history. See [the operator and developer guide](docs/fleet.md) for setup, architecture, ER diagram, API examples, deployment, test results and limitations.
 
-For this checkout the local SQLite database is already seeded. Open two terminals in the project root.
+After setting up and seeding a local SQLite database, use the development launcher. Open two terminals in the project root.
 
 ```sh
 # Terminal 1
@@ -17,7 +29,7 @@ Use the debug login selector on a local demo database only. Start with Simulatio
 
 ## Original analytics modules
 
-Smart Transport AI is a full-stack public transit intelligence platform built for **Ramanagara** and **Harohalli** KSRTC depots. It combines a **Django + Django REST Framework + Scikit-Learn** backend with a responsive **Flutter (Material 3, Android & Web)** frontend to forecast route-level ridership (Shakthi vs Non-Shakthi), model festival and weather surges, monitor live bus occupancy, generate automatic operational alerts, recommend extra bus allocations and inter-depot bus transfers, and export formatted **PDF** and **Excel** reports.
+Smart Transport AI is a full-stack public transit intelligence platform built for **Ramanagara** and **Harohalli** KSRTC depots. It combines a **Django + Django REST Framework + Scikit-Learn** backend with a responsive **Flutter (Material 3, Android & Web)** frontend to forecast route-level ridership (Shakthi vs Non-Shakthi), model festival and weather surges, simulate bus occupancy, generate automatic operational alerts, recommend extra bus allocations and inter-depot bus transfers, and export formatted **PDF** and **Excel** reports.
 
 ---
 
@@ -61,11 +73,11 @@ Each row captures `Month`, `Year`, `Month_No`, `SI_NO`, `SCCH_NO`, `From`, `To`,
 ## Core Capabilities
 
 1. **Monthly Passenger Demand Calendar:** 12-month forecast grid with interactive month selection, `fl_chart` daily demand bars (peak days highlighted), **Shakthi vs Non-Shakthi** pie distribution, available depot buses, and additional buses needed.
-2. **Events & Festivals Surge Predictor:** Predicts ridership surge %, affected routes, and extra bus requirements for **Mysuru Dasara & Bombe Habba**, **Deepavali**, **Ugadi**, **Makara Sankranti**, **Christmas**, **New Year**, **Bengaluru & Ramanagara Karaga**, **Harohalli & Kanakapura Maramma Jathre**, and **University/Inter-College Sports Events**.
+2. **Legacy festival scenarios:** Simulates ridership surge %, affected routes, and extra bus requirements for **Mysuru Dasara & Bombe Habba**, **Deepavali**, **Ugadi**, **Makara Sankranti**, **Christmas**, **New Year**, **Bengaluru & Ramanagara Karaga**, **Harohalli & Kanakapura Maramma Jathre**, and **University/Inter-College Sports Events**.
 3. **Route-Wise Demand Prediction:** Per-route AI forecasts classified with `Low`, `Medium`, `High`, and `Very High` badges, filterable by depot, service type, demand level, and route search.
 4. **Depot Fleet Management:** Tracks `Total`, `Operating`, `Available`, `Maintenance`, `Breakdown`, and `Reserved` buses alongside a visual chart comparing deployable fleet capacity against AI-predicted peak bus requirements.
 5. **AI Allocation & Inter-Depot Transfers:** Prioritized extra-bus route recommendations (`Priority 1 - Critical` to `Priority 3 - Moderate`) plus tactical inter-depot bus transfer plans between **Harohalli** and **Ramanagara**.
-6. **Live Crowd & Occupancy Monitoring:** Real-time 50-seat capacity tracking (`Normal`, `High`, `Overloaded`) with a one-click **Simulate Live Crowd** telemetry refresh endpoint.
+6. **Live Crowd & Occupancy Monitoring:** Simulated 50-seat capacity tracking (`Normal`, `High`, `Overloaded`) with a one-click **Simulate Live Crowd** telemetry refresh endpoint.
 7. **Weather-Based Demand Adjustment:** Global weather selector (`Normal`, `Heavy Rain`, `Extreme Heat`, `Bad Weather`) dynamically adjusting ridership predictions, turnaround penalties, and expected route delay warnings.
 8. **Automatic Operational Alerts:** Auto-generated alerts when predicted demand exceeds operating capacity, live buses exceed 50-passenger capacity, major festivals approach, or severe weather is active.
 9. **Downloadable PDF & Excel Reports:** Export **Monthly**, **Yearly**, **Peak-Day**, **Route-Wise**, and **Bus Utilization** reports as styled **PDF** (`reportlab`) and **Excel `.xlsx`** (`openpyxl`) files with live in-app preview tables.
@@ -134,6 +146,11 @@ Base URL: `http://127.0.0.1:8000/api` (or `http://10.0.2.2:8000/api` from Androi
 | `GET` | `/api/alerts/?depot=All&weather=Normal&year=2026&month=10` | Auto-generated capacity, crowd, festival & weather alerts |
 | `GET` | `/api/reports/?report_type=monthly&depot=All&year=2026&month=10` | JSON summary & row preview for any report type |
 | `GET` | `/api/reports/export/?report_type=monthly&format=pdf` | Download report (`report_type`: `monthly`, `yearly`, `peak_day`, `route_wise`, `bus_utilization`; `format`: `pdf` or `excel`) |
+| `GET` | `/api/v2/event-intelligence/calendar/` | 3-category IST event calendar (`confirmed_upcoming`, `ai_estimated`, `historical`) + filters, provenance & feed status |
+| `POST` | `/api/v2/event-intelligence/refresh/` | Trigger external event feed refresh (`EVENT_FEED_JSON_URL`; logs `DATA_UNAVAILABLE` if unconfigured) |
+| `GET/POST` | `/api/v2/event-intelligence/manual-events/` | List or create manual calendar events (`CONFIRMED` requires citation, valid URL, and start date) |
+| `PATCH/DELETE` | `/api/v2/event-intelligence/manual-events/<id>/` | Edit (tracks `previous_dates_json`), soft-archive/restore, or delete manual event (`?confirm=true`, Super Admin only) |
+| `GET/POST` | `/api/v2/event-intelligence/analysis/` | Event analysis & AI demand forecast with capacity math, OR-Tools preview, and `?export=pdf\|xlsx` |
 
 ---
 

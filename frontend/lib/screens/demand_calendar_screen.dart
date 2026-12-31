@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -81,10 +83,12 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
         _calendarData?['selected_month_detail'] as Map<String, dynamic>?;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Monthly Demand Calendar'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadCalendar,
           ),
@@ -107,7 +111,9 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                       onFilterChanged: _loadCalendar,
                     ),
                     const SizedBox(height: 14),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         const Text(
                           '12-Month Passenger Forecast Grid',
@@ -116,21 +122,23 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const Spacer(),
-                        SegmentedButton<int>(
-                          segments: const [
-                            ButtonSegment<int>(
-                              value: 2025,
-                              label: Text('2025'),
-                            ),
-                            ButtonSegment<int>(
-                              value: 2026,
-                              label: Text('2026'),
-                            ),
+
+                        DropdownButton<int>(
+                          value: provider.selectedYear,
+                          items: [
+                            for (
+                              int y = 2025;
+                              y <= DateTime.now().year + 10;
+                              y++
+                            )
+                              DropdownMenuItem(
+                                value: y,
+                                child: Text(y.toString()),
+                              ),
                           ],
-                          selected: {provider.selectedYear},
-                          showSelectedIcon: false,
-                          onSelectionChanged: (vals) => _selectYear(vals.first),
+                          onChanged: (v) {
+                            if (v != null) _selectYear(v);
+                          },
                         ),
                       ],
                     ),
@@ -165,30 +173,31 @@ class _DemandCalendarScreenState extends State<DemandCalendarScreen> {
                     else ...[
                       LayoutBuilder(
                         builder: (context, constraints) {
-                          final crossCount = constraints.maxWidth > 840
-                              ? 4
-                              : (constraints.maxWidth > 540 ? 3 : 2);
-                          return GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: months.length,
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: crossCount,
-                                  mainAxisSpacing: 10,
-                                  crossAxisSpacing: 10,
-                                  childAspectRatio: 1.48,
-                                ),
-                            itemBuilder: (context, idx) {
+                          final columns =
+                              (constraints.maxWidth /
+                                      MediaQuery.textScalerOf(context)
+                                          .scale(210))
+                                  .floor()
+                                  .clamp(1, 4);
+                          return Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: List.generate(months.length, (idx) {
                               final m = months[idx] as Map<String, dynamic>;
                               final mNo = (m['month_no'] as num).toInt();
                               final isSelected = mNo == provider.selectedMonth;
-                              return _MonthGridTile(
-                                monthData: m,
-                                isSelected: isSelected,
-                                onTap: () => _selectMonth(mNo),
+                              return SizedBox(
+                                width:
+                                    (constraints.maxWidth -
+                                        10 * (columns - 1)) /
+                                    columns,
+                                child: _MonthGridTile(
+                                  monthData: m,
+                                  isSelected: isSelected,
+                                  onTap: () => _selectMonth(mNo),
+                                ),
                               );
-                            },
+                            }),
                           );
                         },
                       ),
@@ -255,8 +264,11 @@ class _MonthGridTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            spacing: 10,
             children: [
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   Text(
                     '${monthData['month_abbr']} ${monthData['year']}',
@@ -268,7 +280,7 @@ class _MonthGridTile extends StatelessWidget {
                           : theme.colorScheme.onSurface,
                     ),
                   ),
-                  const Spacer(),
+
                   StatusBadge(label: badge, compact: true),
                 ],
               ),
@@ -288,8 +300,7 @@ class _MonthGridTile extends StatelessWidget {
                     extraBuses > 0
                         ? '+$extraBuses extra buses needed'
                         : 'Fleet capacity sufficient',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -409,7 +420,9 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 18),
                 // Shakthi vs Non-Shakthi visual split bar + PieChart
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     SizedBox(
                       width: 110,
@@ -448,7 +461,7 @@ class _SelectedMonthDetailCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 16),
-                    Expanded(
+                    SizedBox(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -488,9 +501,11 @@ class _SelectedMonthDetailCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      const Expanded(
+                      const SizedBox(
                         child: Text(
                           'Daily Demand Curve (Peak Days Highlighted)',
                           style: TextStyle(

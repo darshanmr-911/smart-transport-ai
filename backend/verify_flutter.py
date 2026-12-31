@@ -20,6 +20,8 @@ def main():
         settings.DATABASES["default"]["NAME"] = Path(folder) / "demo.sqlite3"
         settings.ML_ARTIFACTS_DIR = Path(folder)
         django.setup()
+        from transport import daily_registry
+        daily_registry.ROOT = Path(folder) / "daily"
         call_command("migrate", interactive=False, verbosity=0)
         call_command("load_depot_data")
         call_command("seed_transport_network")

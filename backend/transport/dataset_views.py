@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from .dataset_importer import import_transport_dataset, inspect_builtin_workbooks_provenance
 from .models import DatasetImportLog
-from .permissions import IsAuthenticatedRole, IsManagerOrAdmin
+from .permissions import IsAuthenticatedRole, IsSuperAdmin
 
 
 class DatasetProvenanceView(APIView):
@@ -24,7 +24,7 @@ class DatasetProvenanceView(APIView):
 class DatasetImportListUploadView(APIView):
     """Upload an Excel (.xlsx) or CSV (.csv) dataset or list past dataset import audit logs."""
 
-    permission_classes = [IsManagerOrAdmin]
+    permission_classes = [IsSuperAdmin]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, request):
@@ -70,7 +70,9 @@ class DatasetImportListUploadView(APIView):
         default_depot = (request.data.get("depot") or "").strip() or None
         sheet_name = (request.data.get("sheet_name") or "").strip() or None
         dry_run = str(request.data.get("dry_run", "false")).lower() in ("1", "true", "yes")
-        skip_dups = str(request.data.get("skip_duplicates", "true")).lower() in ("1", "true", "yes")
+        skip_dups = True
+        if uploaded and (uploaded.size > 16000000 or not uploaded.name.lower().endswith((".xlsx", ".csv"))):
+            return Response({"detail": "Choose CSV or XLSX up to 16 MB"}, status=400)
 
         try:
             if uploaded is not None:

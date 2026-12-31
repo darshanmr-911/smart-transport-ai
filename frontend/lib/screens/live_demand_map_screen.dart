@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'dart:async';
 
 import 'package:flutter_map/flutter_map.dart';
@@ -164,10 +166,12 @@ class _LiveDemandMapScreenState extends State<LiveDemandMapScreen> {
     ];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Live Demand & Transfer Map (OSM)'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadMap,
           ),
@@ -200,7 +204,7 @@ class _LiveDemandMapScreenState extends State<LiveDemandMapScreen> {
                   ),
                 ),
               )
-            : Column(
+            : ListView(
                 children: [
                   const Text(
                     '© OpenStreetMap contributors · Estimated corridors, no live GPS',
@@ -256,7 +260,8 @@ class _LiveDemandMapScreenState extends State<LiveDemandMapScreen> {
                       ],
                     ),
                   ),
-                  Expanded(
+                  SizedBox(
+                    height: MediaQuery.sizeOf(context).height * .65,
                     child: FlutterMap(
                       options: const MapOptions(
                         initialCenter: LatLng(12.68, 77.26),
@@ -295,8 +300,8 @@ class _LiveDemandMapScreenState extends State<LiveDemandMapScreen> {
         (depot['latitude'] as num).toDouble(),
         (depot['longitude'] as num).toDouble(),
       ),
-      width: 124,
-      height: 58,
+      width: MediaQuery.textScalerOf(context).scale(124),
+      height: MediaQuery.textScalerOf(context).scale(58),
       child: GestureDetector(
         onTap: () => setState(() => _selectedDepot = depot),
         child: Column(
@@ -371,11 +376,13 @@ class _DepotInspectorStrip extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 const Icon(Icons.apartment_rounded, size: 20),
                 const SizedBox(width: 8),
-                Expanded(
+                SizedBox(
                   child: Text(
                     '${depot['name']} (${depot['code']}) · ${depot['operator_code']}',
                     style: const TextStyle(

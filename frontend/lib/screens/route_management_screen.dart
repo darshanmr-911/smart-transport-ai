@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -78,6 +80,8 @@ class _RouteManagementScreenState extends State<RouteManagementScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  itemHeight: null,
                   initialValue: selectedDepotId,
                   decoration: const InputDecoration(labelText: 'Home Depot'),
                   items: _depots.map((raw) {
@@ -109,9 +113,9 @@ class _RouteManagementScreenState extends State<RouteManagementScreen> {
                   decoration: const InputDecoration(labelText: 'Destination'),
                 ),
                 const SizedBox(height: 10),
-                Row(
+                FormColumns(
                   children: [
-                    Expanded(
+                    SizedBox(
                       child: TextField(
                         controller: minCtrl,
                         keyboardType: TextInputType.number,
@@ -120,8 +124,7 @@ class _RouteManagementScreenState extends State<RouteManagementScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
+                    SizedBox(
                       child: TextField(
                         controller: schedCtrl,
                         keyboardType: TextInputType.number,
@@ -237,11 +240,11 @@ class _RouteManagementScreenState extends State<RouteManagementScreen> {
     final routes = (_payload?['routes'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Route Management & Service Protection'),
         actions: [
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+          BarAction(
             onPressed: () {
               Navigator.of(context).push(
                 SmoothSlideFadeRoute<void>(page: const RouteAnalyticsScreen()),
@@ -257,6 +260,7 @@ class _RouteManagementScreenState extends State<RouteManagementScreen> {
               onPressed: _openCreateRouteDialog,
             ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadData,
           ),
@@ -276,9 +280,9 @@ class _RouteManagementScreenState extends State<RouteManagementScreen> {
                     onFilterChanged: _loadData,
                   ),
                   const SizedBox(height: 12),
-                  Row(
+                  FormColumns(
                     children: [
-                      Expanded(
+                      SizedBox(
                         child: TextField(
                           controller: _searchCtrl,
                           decoration: const InputDecoration(
@@ -289,7 +293,6 @@ class _RouteManagementScreenState extends State<RouteManagementScreen> {
                           onSubmitted: (_) => _loadData(),
                         ),
                       ),
-                      const SizedBox(width: 8),
                       FilledButton(
                         onPressed: _loadData,
                         child: const Text('Filter'),
@@ -321,32 +324,39 @@ class _RouteManagementScreenState extends State<RouteManagementScreen> {
                       final r = raw as Map<String, dynamic>;
                       return Card(
                         margin: const EdgeInsets.only(bottom: 10),
-                        child: ListTile(
-                          title: Text(
-                            '${r['depot_name']} [${r['code']}] · ${r['name']}',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
-                            '${r['service_type']} · ${r['distance_km']} km (${r['estimated_trip_mins']} min) · '
-                            'Capacity: ${r['bus_capacity']} pax · Trips/Bus: ${r['trips_per_bus_per_day']}\n'
-                            'Min Protected Service: ${r['min_buses_required']} bus(es) | Scheduled: ${r['scheduled_buses']} bus(es)',
-                          ),
-                          isThreeLine: true,
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              StatusBadge(
-                                label: 'Min ${r['min_buses_required']}',
-                                compact: true,
-                              ),
-                              if (provider.isManagerOrAdmin)
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    size: 18,
-                                  ),
-                                  onPressed: () => _editRouteGuarantee(r),
+                              Text(
+                                '${r['depot_name']} [${r['code']}] · ${r['name']}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
                                 ),
+                              ),
+                              Text(
+                                '${r['service_type']} · ${r['distance_km']} km (${r['estimated_trip_mins']} min) · '
+                                'Capacity: ${r['bus_capacity']} pax · Trips/Bus: ${r['trips_per_bus_per_day']}\n'
+                                'Min Protected Service: ${r['min_buses_required']} bus(es) | Scheduled: ${r['scheduled_buses']} bus(es)',
+                              ),
+
+                              Wrap(
+                                children: [
+                                  StatusBadge(
+                                    label: 'Min ${r['min_buses_required']}',
+                                    compact: true,
+                                  ),
+                                  if (provider.isManagerOrAdmin)
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 18,
+                                      ),
+                                      onPressed: () => _editRouteGuarantee(r),
+                                    ),
+                                ],
+                              ),
                             ],
                           ),
                         ),

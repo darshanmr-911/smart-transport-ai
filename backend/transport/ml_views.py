@@ -17,7 +17,7 @@ from machine_learning.demand_pipeline import (
     train_and_evaluate_demand_models,
 )
 from .models import AuditLog, DemandLevelChoices, Event, ModelTrainingHistory, Route
-from .permissions import IsAuthenticatedRole, IsManagerOrAdmin, get_user_role
+from .permissions import IsAuthenticatedRole, IsSuperAdmin, get_user_role
 
 
 class MLModelMetricsView(APIView):
@@ -26,8 +26,6 @@ class MLModelMetricsView(APIView):
     permission_classes = [IsAuthenticatedRole]
 
     def get(self, request):
-        if not ModelTrainingHistory.objects.exists():
-            train_and_evaluate_demand_models()
 
         history = list(ModelTrainingHistory.objects.all()[:18])
         latest_run_id = history[0].run_id if history else ""
@@ -94,7 +92,7 @@ class MLModelMetricsView(APIView):
 class MLModelRetrainView(APIView):
     """Trigger chronological ML retraining across Ridge, Random Forest, and XGBoost."""
 
-    permission_classes = [IsManagerOrAdmin]
+    permission_classes = [IsSuperAdmin]
 
     def post(self, request):
         summary = train_and_evaluate_demand_models(trained_by=request.user)
@@ -124,7 +122,7 @@ class MLIntervalDemandPredictView(APIView):
         data = request.data
         raw_date = data.get("target_date")
         try:
-            t_date = date.fromisoformat(str(raw_date)) if raw_date else date(2026, 10, 18)
+            t_date = date.fromisoformat(str(raw_date)) if raw_date else date.today()
         except ValueError:
             return Response(
                 {"detail": "Invalid target_date format. Use YYYY-MM-DD."},
@@ -198,9 +196,9 @@ class HighLowDemandRoutesView(APIView):
         time_slot = request.query_params.get("time_slot") or "FULL_DAY"
         raw_date = request.query_params.get("target_date")
         try:
-            t_date = date.fromisoformat(raw_date) if raw_date else date(2026, 10, 18)
+            t_date = date.fromisoformat(raw_date) if raw_date else date.today()
         except ValueError:
-            t_date = date(2026, 10, 18)
+            return Response({"detail": "Use YYYY-MM-DD"}, status=400)
 
         qs = Route.objects.select_related("depot").filter(is_active=True)
         if depot_name and depot_name.lower() not in ("all", "all depots"):

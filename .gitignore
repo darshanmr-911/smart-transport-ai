@@ -50,3 +50,6 @@ build/
 *.swp
 *.swo
 *~
+
+# Private daily imports, training history and model versions
+/backend/machine_learning/artifacts/daily/

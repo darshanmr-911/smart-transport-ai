@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -199,7 +201,8 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
     final timeline = (_simResult?['timeline'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Interactive Fleet & Crowd Simulation Lab'),
         actions: [
           IconButton(
@@ -312,9 +315,9 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                                   labelText: 'Event type',
                                 ),
                               ),
-                              Row(
+                              FormColumns(
                                 children: [
-                                  Expanded(
+                                  SizedBox(
                                     child: TextField(
                                       controller: _start,
                                       decoration: const InputDecoration(
@@ -322,7 +325,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                                       ),
                                     ),
                                   ),
-                                  Expanded(
+                                  SizedBox(
                                     child: TextField(
                                       controller: _endTimeCtrl,
                                       decoration: const InputDecoration(
@@ -371,9 +374,9 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                             divisions: 120,
                             onChanged: (v) => setState(() => _crowdSize = v),
                           ),
-                          Row(
+                          FormColumns(
                             children: [
-                              Expanded(
+                              SizedBox(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -392,7 +395,7 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                                   ],
                                 ),
                               ),
-                              Expanded(
+                              SizedBox(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -413,9 +416,9 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                               ),
                             ],
                           ),
-                          Row(
+                          FormColumns(
                             children: [
-                              Expanded(
+                              SizedBox(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -434,7 +437,6 @@ class _SimulationDashboardScreenState extends State<SimulationDashboardScreen> {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 12),
                               FilledButton.icon(
                                 onPressed: _isRunning
                                     ? null

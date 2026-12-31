@@ -1480,3 +1480,253 @@ class SystemOptimizationSetting(models.Model):
             f"Optimization Settings (Cap={self.bus_default_capacity}, "
             f"Drop={self.demand_drop_threshold_pct}%, Cooldown={self.transfer_cooldown_mins}m)"
         )
+
+
+class WorkbookEvent(models.Model):
+    """Immutable source row and linked synthetic evidence, scoped to a workbook."""
+    dataset = models.CharField(max_length=64, db_index=True)
+    source_id = models.CharField(max_length=128)
+    series = models.CharField(max_length=64, db_index=True)
+    evidence = models.JSONField()
+    imported_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["dataset", "source_id"], name="unique_workbook_event")]
+
+
+class EventReview(models.Model):
+    """Append-only occurrence decisions. Dates refer to the verified scope only."""
+    series = models.CharField(max_length=64)
+    year = models.PositiveSmallIntegerField()
+    revision = models.PositiveIntegerField()
+    verification = models.CharField(max_length=32)
+    start = models.DateField(null=True)
+    end = models.DateField(null=True)
+    source = models.CharField(max_length=300)
+    url = models.URLField(max_length=1000)
+    reviewer = models.CharField(max_length=150)
+    checked = models.DateTimeField(auto_now_add=True)
+    dataset = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["series", "year", "revision"], name="unique_event_review")]
+
+
+class ManagedCalendarEvent(models.Model):
+    """Admin-managed calendar event with soft-archiving and revision history."""
+
+    VERIFICATION_CHOICES = [
+        ("CONFIRMED", "Confirmed"),
+        ("TENTATIVE", "Tentative"),
+        ("UNCONFIRMED", "Unconfirmed"),
+        ("AWAITING_ANNOUNCEMENT", "Awaiting Announcement"),
+    ]
+
+    series = models.CharField(max_length=64, db_index=True, blank=True)
+    name = models.CharField(max_length=200, db_index=True)
+    event_type = models.CharField(max_length=80, default="Festival")
+    location_name = models.CharField(max_length=200)
+    district = models.CharField(max_length=120, blank=True)
+    start_date = models.DateField(null=True, blank=True, db_index=True)
+    end_date = models.DateField(null=True, blank=True, db_index=True)
+    depots_json = models.JSONField(default=list, blank=True)
+    routes_json = models.JSONField(default=list, blank=True)
+    estimated_attendance = models.IntegerField(null=True, blank=True)
+    verification_status = models.CharField(
+        max_length=32,
+        choices=VERIFICATION_CHOICES,
+        default="UNCONFIRMED",
+        db_index=True,
+    )
+    information_source = models.CharField(max_length=300, blank=True)
+    source_url = models.URLField(max_length=1000, blank=True)
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    provenance = models.CharField(max_length=40, default="ESTIMATED_DATA")
+    previous_dates_json = models.JSONField(default=list, blank=True)
+    notes = models.TextField(blank=True)
+    is_archived = models.BooleanField(default=False, db_index=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
+    is_manual = models.BooleanField(default=True)
+    created_by = models.CharField(max_length=150, default="admin")
+    modified_by = models.CharField(max_length=150, default="admin")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["start_date", "name"]
+        indexes = [
+            models.Index(fields=["is_archived", "verification_status"]),
+            models.Index(fields=["start_date", "end_date"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.verification_status})"
+
+
+class EventFeedSyncLog(models.Model):
+    """Audit and freshness record for external official event feed refresh attempts."""
+
+    CONNECTION_STATES = [
+        ("CONNECTED", "Connected"),
+        ("UPDATING", "Updating"),
+        ("DISCONNECTED", "Disconnected"),
+        ("DATA_UNAVAILABLE", "Data unavailable"),
+        ("STALE_DATA", "Stale data"),
+        ("SIMULATION_MODE", "Simulation mode"),
+    ]
+
+    trigger_type = models.CharField(max_length=32, default="MANUAL")
+    source_name = models.CharField(max_length=200, default="External Official Event Feed")
+    source_url = models.URLField(max_length=1000, blank=True)
+    is_external_configured = models.BooleanField(default=False)
+    connection_status = models.CharField(
+        max_length=32,
+        choices=CONNECTION_STATES,
+        default="DATA_UNAVAILABLE",
+        db_index=True,
+    )
+    events_checked_count = models.IntegerField(default=0)
+    events_updated_count = models.IntegerField(default=0)
+    status_message = models.TextField(blank=True)
+    error_detail = models.TextField(blank=True)
+    checked_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    last_successful_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-checked_at"]
+
+    def __str__(self) -> str:
+        return f"{self.source_name}: {self.connection_status} ({self.checked_at:%Y-%m-%d %H:%M})"
+
+
+class AnnualCalendarImport(models.Model):
+    """Audit record for an imported Harohalli/Ramanagara annual event calendar workbook."""
+
+    file_name = models.CharField(max_length=255)
+    file_sha256 = models.CharField(max_length=64, unique=True)
+    worksheets_json = models.JSONField(default=list, blank=True)
+    monthly_entries_count = models.IntegerField(default=0)
+    extracted_events_count = models.IntegerField(default=0)
+    unique_events_count = models.IntegerField(default=0)
+    duplicates_resolved_count = models.IntegerField(default=0)
+    discrepancies_json = models.JSONField(default=list, blank=True)
+    imported_by = models.CharField(max_length=150, default="system")
+    imported_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-imported_at"]
+
+    def __str__(self) -> str:
+        return f"{self.file_name} ({self.unique_events_count} unique / {self.extracted_events_count} extracted)"
+
+
+class CanonicalCalendarEvent(models.Model):
+    """Normalized shared event identity extracted from annual calendar workbooks."""
+
+    CALENDAR_TYPES = [
+        ("FIXED_DATE", "Fixed-Date Observance"),
+        ("LUNAR", "Lunar Calendar-Based"),
+        ("CHANGING_DATE", "Changing-Date / Seasonal"),
+        ("UNKNOWN", "Unknown"),
+    ]
+
+    VERIFICATION_STATUSES = [
+        ("CONFIRMED", "Confirmed"),
+        ("ESTIMATED", "Estimated"),
+        ("AWAITING_ANNOUNCEMENT", "Awaiting Announcement"),
+        ("CANCELLED", "Cancelled"),
+    ]
+
+    slug = models.CharField(max_length=160, unique=True, db_index=True)
+    canonical_name = models.CharField(max_length=220, db_index=True)
+    aliases_json = models.JSONField(default=list, blank=True)
+    category = models.CharField(max_length=80, default="Regional Celebration")
+    calendar_type = models.CharField(
+        max_length=24, choices=CALENDAR_TYPES, default="UNKNOWN"
+    )
+    depots_json = models.JSONField(default=list, blank=True)
+    is_shared_depot = models.BooleanField(default=False, db_index=True)
+    location_name = models.CharField(max_length=220, blank=True)
+    years_observed_json = models.JSONField(default=list, blank=True)
+    months_observed_json = models.JSONField(default=list, blank=True)
+    is_recurring = models.BooleanField(default=False, db_index=True)
+    same_month_recurrence = models.BooleanField(default=False)
+    recurrence_pattern = models.CharField(max_length=160, blank=True)
+    linked_event_master_series = models.CharField(max_length=64, blank=True, db_index=True)
+    linked_event_master_name = models.CharField(max_length=220, blank=True)
+    target_year = models.PositiveSmallIntegerField(default=2027, db_index=True)
+    verification_status = models.CharField(
+        max_length=32,
+        choices=VERIFICATION_STATUSES,
+        default="AWAITING_ANNOUNCEMENT",
+        db_index=True,
+    )
+    confirmed_start_date = models.DateField(null=True, blank=True, db_index=True)
+    confirmed_end_date = models.DateField(null=True, blank=True)
+    estimated_start_date = models.DateField(null=True, blank=True, db_index=True)
+    estimated_end_date = models.DateField(null=True, blank=True)
+    estimated_period_label = models.CharField(max_length=120, blank=True)
+    estimation_methodology = models.TextField(blank=True)
+    date_uncertainty = models.CharField(max_length=260, blank=True)
+    estimation_limitations = models.TextField(blank=True)
+    verification_source = models.CharField(max_length=300, blank=True)
+    verification_url = models.URLField(max_length=1000, blank=True)
+    verification_notes = models.TextField(blank=True)
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    previous_dates_json = models.JSONField(default=list, blank=True)
+    verification_history_json = models.JSONField(default=list, blank=True)
+    is_archived = models.BooleanField(default=False, db_index=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
+    provenance = models.CharField(max_length=40, default="ESTIMATED_DATA")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["canonical_name"]
+        indexes = [
+            models.Index(fields=["is_archived", "verification_status"]),
+            models.Index(fields=["is_recurring", "is_shared_depot"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.canonical_name} [{self.verification_status}] ({','.join(self.depots_json or [])})"
+
+
+class HistoricalCalendarOccurrence(models.Model):
+    """Immutable historical occurrence extracted from a monthly cell in an annual calendar workbook."""
+
+    calendar_import = models.ForeignKey(
+        AnnualCalendarImport,
+        on_delete=models.CASCADE,
+        related_name="occurrences",
+    )
+    canonical_event = models.ForeignKey(
+        CanonicalCalendarEvent,
+        on_delete=models.CASCADE,
+        related_name="occurrences",
+    )
+    depot_code = models.CharField(max_length=8, db_index=True)
+    depot_name = models.CharField(max_length=80)
+    worksheet_name = models.CharField(max_length=80)
+    row_number = models.PositiveIntegerField()
+    historical_year = models.PositiveSmallIntegerField(db_index=True)
+    historical_month = models.PositiveSmallIntegerField(db_index=True)
+    raw_month_cell = models.CharField(max_length=120)
+    raw_event_cell = models.TextField()
+    raw_event_token = models.CharField(max_length=220)
+    date_discrepancy = models.BooleanField(default=False, db_index=True)
+    discrepancy_note = models.TextField(blank=True)
+    provenance = models.CharField(max_length=40, default="HISTORICAL_DATA")
+
+    class Meta:
+        ordering = ["historical_year", "historical_month", "worksheet_name", "row_number"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["canonical_event", "worksheet_name", "row_number", "raw_event_token"],
+                name="unique_historical_calendar_occurrence",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.canonical_event.canonical_name} ({self.worksheet_name} R{self.row_number} {self.historical_year}-{self.historical_month:02d})"

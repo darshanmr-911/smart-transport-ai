@@ -10,7 +10,18 @@ from .auth_views import (
     UserManagementDetailView,
     UserManagementListCreateView,
 )
+from .daily_views import DailyView
 from .dataset_views import DatasetImportListUploadView, DatasetProvenanceView
+from .event_intelligence_views import (
+    AnnualCalendarImportView,
+    CanonicalEventDetailView,
+    EventAnalysisPredictionView,
+    EventFeedRefreshView,
+    EventIntelligenceCalendarView,
+    EventTransferProposalView,
+    ManagedEventDetailView,
+    ManagedEventListCreateView,
+)
 from .ml_views import (
     HighLowDemandRoutesView,
     MLIntervalDemandPredictView,
@@ -65,6 +76,7 @@ urlpatterns = [
     path("users/", UserManagementListCreateView.as_view(), name="api-users-list"),
     path("users/<int:user_id>/", UserManagementDetailView.as_view(), name="api-users-detail"),
     # Dataset Import & Provenance Auditing
+    path("daily/", DailyView.as_view(), name="api-daily"),
     path("datasets/import/", DatasetImportListUploadView.as_view(), name="api-datasets-import"),
     path("datasets/provenance/", DatasetProvenanceView.as_view(), name="api-datasets-provenance"),
     # ML Demand Prediction, Benchmarking & High/Low Route Classifiers
@@ -96,6 +108,15 @@ urlpatterns = [
     path("v2/allocation-history/", AllocationHistoryAndAuditView.as_view(), name="api-v2-allocation-history"),
     path("v2/simulation/", InteractiveSimulationView.as_view(), name="api-v2-simulation"),
     path("v2/settings/", SystemSettingsView.as_view(), name="api-v2-settings"),
+    # 2027 Event-Based Real-Time Intelligence Module
+    path("v2/event-intelligence/calendar/", EventIntelligenceCalendarView.as_view(), name="api-v2-ei-calendar"),
+    path("v2/event-intelligence/import-calendar/", AnnualCalendarImportView.as_view(), name="api-v2-ei-import-calendar"),
+    path("v2/event-intelligence/canonical-events/<int:event_id>/", CanonicalEventDetailView.as_view(), name="api-v2-ei-canonical-detail"),
+    path("v2/event-intelligence/refresh/", EventFeedRefreshView.as_view(), name="api-v2-ei-refresh"),
+    path("v2/event-intelligence/manual-events/", ManagedEventListCreateView.as_view(), name="api-v2-ei-manual-list"),
+    path("v2/event-intelligence/manual-events/<int:event_id>/", ManagedEventDetailView.as_view(), name="api-v2-ei-manual-detail"),
+    path("v2/event-intelligence/analysis/", EventAnalysisPredictionView.as_view(), name="api-v2-ei-analysis"),
+    path("v2/event-intelligence/propose-transfer/", EventTransferProposalView.as_view(), name="api-v2-ei-propose-transfer"),
     # Preserved Core v1 Endpoints
     path("dashboard/", DashboardSummaryView.as_view(), name="api-dashboard"),
     path("calendar/", DemandCalendarView.as_view(), name="api-calendar"),

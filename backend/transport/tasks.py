@@ -36,3 +36,11 @@ def retry_pending_notifications_task() -> dict:
             retry_notification_delivery(notif)
             retried += 1
     return {"retried_count": retried}
+
+
+@shared_task(name="transport.tasks.sync_external_event_feed_task")
+def sync_external_event_feed_task() -> dict:
+    """Periodically poll authorized external official event feed when configured."""
+    from .event_intelligence import sync_external_event_sources
+
+    return sync_external_event_sources(trigger="CELERY_PERIODIC")

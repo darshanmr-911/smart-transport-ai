@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -141,16 +143,17 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
     final depots = (_fleetPayload?['depots'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Depot Fleet Management'),
         actions: [
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+          BarAction(
             onPressed: () => _openVehicleInventorySheet(context),
             icon: const Icon(Icons.commute_rounded, size: 18),
             label: const Text('Vehicle Registry'),
           ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadFleet,
           ),
@@ -341,28 +344,18 @@ class _FleetVsDemandChartCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            const Text(
+              'Fleet Capacity vs AI-Predicted Required Peak Buses',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            const Wrap(
+              spacing: 12,
+              runSpacing: 6,
               children: [
-                const Expanded(
-                  child: Text(
-                    'Fleet Capacity vs AI-Predicted Required Peak Buses',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                _ChartLegendDot(
-                  color: const Color(0xFF2E7D32),
-                  label: 'Operating',
-                ),
-                const SizedBox(width: 10),
-                _ChartLegendDot(
-                  color: const Color(0xFF00897B),
-                  label: 'Deployable',
-                ),
-                const SizedBox(width: 10),
-                _ChartLegendDot(
-                  color: const Color(0xFFC62828),
-                  label: 'AI Required',
-                ),
+                _ChartLegendDot(color: Color(0xFF2E7D32), label: 'Operating'),
+                _ChartLegendDot(color: Color(0xFF00897B), label: 'Deployable'),
+                _ChartLegendDot(color: Color(0xFFC62828), label: 'AI Required'),
               ],
             ),
             const SizedBox(height: 18),
@@ -512,18 +505,27 @@ class _DepotFleetDetailCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Text(
-                  '${depotData['depot']} Depot (${depotData['month_label']})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    '${depotData['depot']} Depot (${depotData['month_label']})',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-                const Spacer(),
-                StatusBadge(label: capStatus),
-              ],
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: StatusBadge(label: capStatus),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(

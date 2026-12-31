@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -107,10 +109,12 @@ class _AlertsScreenState extends State<AlertsScreen> {
               .toList();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Automatic Operational Alerts'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadAlerts,
           ),
@@ -120,45 +124,47 @@ class _AlertsScreenState extends State<AlertsScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1050),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      FilterHeaderBar(
-                        showWeather: true,
-                        showPeriod: true,
-                        onFilterChanged: _loadAlerts,
-                      ),
-                      const SizedBox(height: 10),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: _severities.map((sev) {
-                            final selected = _selectedSeverity == sev;
-                            final count = sev == 'All'
-                                ? allAlerts.length
-                                : (sevCounts[sev] ?? 0);
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                label: Text('$sev ($count)'),
-                                selected: selected,
-                                showCheckmark: false,
-                                onSelected: (_) {
-                                  setState(() => _selectedSeverity = sev);
-                                },
-                              ),
-                            );
-                          }).toList(),
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FilterHeaderBar(
+                          showWeather: true,
+                          showPeriod: true,
+                          onFilterChanged: _loadAlerts,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 10),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: _severities.map((sev) {
+                              final selected = _selectedSeverity == sev;
+                              final count = sev == 'All'
+                                  ? allAlerts.length
+                                  : (sevCounts[sev] ?? 0);
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                  label: Text('$sev ($count)'),
+                                  selected: selected,
+                                  showCheckmark: false,
+                                  onSelected: (_) {
+                                    setState(() => _selectedSeverity = sev);
+                                  },
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                Expanded(
+                SliverToBoxAdapter(
                   child: _isLoading && _alertsPayload == null
                       ? const BusLoadingWidget(
                           message: 'Scanning fleet capacity, crowd & weather alerts...',
@@ -170,6 +176,9 @@ class _AlertsScreenState extends State<AlertsScreen> {
                           child: Text('No active alerts for this filter.'),
                         )
                       : ListView.builder(
+                          shrinkWrap: true,
+                          primary: false,
+                          physics: const NeverScrollableScrollPhysics(),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 6,

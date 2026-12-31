@@ -1,6 +1,11 @@
 """REST API Views for Smart Transport AI."""
 
 import random
+from datetime import date
+from collections import Counter
+
+from machine_learning.daily import DEPOTS
+from . import daily_registry
 
 from .permissions import IsManagerOrAdmin
 
@@ -28,6 +33,32 @@ from .reports import (
     generate_pdf_bytes,
 )
 from .serializers import DepotFleetSerializer, LiveBusOccupancySerializer
+
+
+def _upcoming(depot, year):
+    if not daily_registry.read("active"):
+        return []
+    today = daily_registry.now().date().isoformat()
+    events = daily_registry.load()["info"]["events"]
+    return list({e["id"]: e for e in events if e["start"] > today
+                 and e["start"][:4] == str(year)
+                 and depot in ("All", DEPOTS[e["depot"]])}.values())
+
+
+def _calendar_alerts(depot, weather, year, month_no):
+    payload = get_automatic_alerts(depot=depot, weather=weather, year=year, month_no=month_no)
+    alerts = [a for a in payload["alerts"] if a["type"] != "FESTIVAL_APPROACHING"]
+    today = daily_registry.now().date()
+    for e in _upcoming(depot, year):
+        if (date.fromisoformat(e["start"])-today).days <= 14:
+            alerts.append(dict(id=f"sheet-{e['id']}", type="FESTIVAL_APPROACHING",
+                               severity="Medium", depot=depot, title=e["name"],
+                               message=f"Synthetic calendar · {e['start']} to {e['end']}",
+                               recommended_action="Verify event schedule and available capacity."))
+    counts = Counter(a["severity"] for a in alerts)
+    payload.update(alerts=alerts, total_alerts=len(alerts),
+                   severity_counts={k: counts[k] for k in payload["severity_counts"]})
+    return payload
 
 
 def _parse_int(value, default: int, min_val: int | None = None, max_val: int | None = None) -> int:
@@ -86,7 +117,7 @@ class DashboardSummaryView(APIView):
     def get(self, request):
         depot = normalize_depot(request.query_params.get("depot", "All"))
         weather = normalize_weather(request.query_params.get("weather", "Normal"))
-        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        year = _parse_int(request.query_params.get("year"), date.today().year, 1900, 9998)
         month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
 
         cal = get_monthly_calendar(
@@ -104,12 +135,8 @@ class DashboardSummaryView(APIView):
             year=year,
             month_no=month_no,
         )
-        events = get_events_festival_predictions(
-            depot=depot,
-            weather=weather,
-            year=year,
-        )
-        alerts = get_automatic_alerts(
+        events = _upcoming(depot, year)
+        alerts = _calendar_alerts(
             depot=depot,
             weather=weather,
             year=year,
@@ -128,6 +155,8 @@ class DashboardSummaryView(APIView):
                 "month_label": detail["month_label"],
                 "weather": WEATHER_PROFILES[weather],
                 "available_weather_conditions": list(WEATHER_PROFILES.keys()),
+                "provenance": {"demand": "Monthly estimate", "events": "Synthetic daily workbook",
+                               "occupancy": "Simulation"},
                 "kpis": {
                     "predicted_monthly_passengers": detail["total"],
                     "shakthi_passengers": detail["shakthi"],
@@ -142,7 +171,7 @@ class DashboardSummaryView(APIView):
                     "available_buses": fleet["available_buses"],
                     "required_buses": detail["required_buses"],
                     "additional_buses_needed": detail["additional_buses_needed"],
-                    "upcoming_events_count": events["total_events"],
+                    "upcoming_events_count": len(events),
                     "overloaded_live_buses": overloaded_count,
                     "active_alerts_count": alerts["total_alerts"],
                     "critical_alerts_count": alerts["severity_counts"]["Critical"],
@@ -157,7 +186,7 @@ class DemandCalendarView(APIView):
     def get(self, request):
         depot = request.query_params.get("depot", "All")
         weather = request.query_params.get("weather", "Normal")
-        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        year = _parse_int(request.query_params.get("year"), date.today().year, 1900, 9998)
         month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
 
         payload = get_monthly_calendar(
@@ -175,13 +204,17 @@ class EventsFestivalView(APIView):
     def get(self, request):
         depot = request.query_params.get("depot", "All")
         weather = request.query_params.get("weather", "Normal")
-        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        year = _parse_int(request.query_params.get("year"), date.today().year, 1900, 9998)
 
+        if year != 2026:
+            return Response({"depot": depot, "events": [], "total_events": 0,
+                             "provenance": "No legacy scenario for selected year"})
         payload = get_events_festival_predictions(
             depot=depot,
             weather=weather,
             year=year,
         )
+        payload["provenance"] = "Legacy simulation. See /api/daily/ for workbook evidence."
         return Response(payload)
 
 
@@ -192,7 +225,7 @@ class RouteAnalyticsView(APIView):
         depot = request.query_params.get("depot", "All")
         service_type = request.query_params.get("service_type", "All")
         weather = request.query_params.get("weather", "Normal")
-        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        year = _parse_int(request.query_params.get("year"), date.today().year, 1900, 9998)
         month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
         search = (request.query_params.get("search") or "").strip().lower()
 
@@ -229,7 +262,7 @@ class FleetManagementView(APIView):
     def get(self, request):
         depot = normalize_depot(request.query_params.get("depot", "All"))
         weather = normalize_weather(request.query_params.get("weather", "Normal"))
-        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        year = _parse_int(request.query_params.get("year"), date.today().year, 1900, 9998)
         month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
 
         qs = DepotFleet.objects.all()
@@ -348,7 +381,7 @@ class AIRecommendationsView(APIView):
     def get(self, request):
         depot = request.query_params.get("depot", "All")
         weather = request.query_params.get("weather", "Normal")
-        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        year = _parse_int(request.query_params.get("year"), date.today().year, 1900, 9998)
         month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
 
         payload = get_bus_allocation_recommendations(
@@ -415,10 +448,10 @@ class AutomaticAlertsView(APIView):
     def get(self, request):
         depot = request.query_params.get("depot", "All")
         weather = request.query_params.get("weather", "Normal")
-        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        year = _parse_int(request.query_params.get("year"), date.today().year, 1900, 9998)
         month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
 
-        payload = get_automatic_alerts(
+        payload = _calendar_alerts(
             depot=depot,
             weather=weather,
             year=year,
@@ -434,7 +467,7 @@ class ReportPreviewView(APIView):
         report_type = request.query_params.get("report_type", "monthly")
         depot = request.query_params.get("depot", "All")
         weather = request.query_params.get("weather", "Normal")
-        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        year = _parse_int(request.query_params.get("year"), date.today().year, 1900, 9998)
         month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
 
         dataset = build_report_dataset(
@@ -485,7 +518,7 @@ class ReportExportView(APIView):
 
         depot = request.query_params.get("depot", "All")
         weather = request.query_params.get("weather", "Normal")
-        year = _parse_int(request.query_params.get("year"), 2026, 2025, 2028)
+        year = _parse_int(request.query_params.get("year"), date.today().year, 1900, 9998)
         month_no = _parse_int(request.query_params.get("month"), 10, 1, 12)
 
         dataset = build_report_dataset(
