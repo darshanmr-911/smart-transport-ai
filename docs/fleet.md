@@ -315,3 +315,45 @@ Invalid planning windows and unsafe actions return 400. Unauthorized stages retu
 - OR-Tools CP-SAT considers shortage, demand, estimated wait, time and cost. Transfers require compatible service and operator, depot reserves, an authorized inter-depot corridor, a driver with remaining shift and a conductor. The wait estimate starts at half the base headway, scales with overload and adjusts for changes in bus count. These projections are planning estimates without live dispatch or queue measurements.
 
 Run `cd backend && .venv/bin/python manage.py test transport.test_balancing`. From `frontend`, run `flutter test test/balance_test.dart` and `flutter test --platform chrome test/balance_test.dart`.
+
+## Smart Route Reallocation
+
+The new dashboard uses `/smart-route-reallocation` in Flutter and a separate authenticated endpoint, `/api/v2/reallocation/routes/`. It shares fleet reservations, the approval and execution API, notifications and the Celery return monitor with Bus Reallocation. Smart route history is selected by the plan ID stored in the existing transfer JSON. No new migration is needed after `0006_route_balance`.
+
+### Review a plan
+
+```sh
+base=http://127.0.0.1:8000/api/v2
+curl -H "Authorization: Bearer $TOKEN" "$base/reallocation/routes/?slot=MORNING_PEAK&duration=90"
+```
+
+GET accepts the same date, slot and duration as the [balance preview](#preview-and-submit). It analyzes active routes across configured depots. Depot and regional managers see proposed moves involving their authorized depots. Depot and route selectors filter the dashboard locally. The review dialog includes the entire authorized plan even when the list is filtered.
+
+| Field | Meaning |
+|---|---|
+| `as_of` | Calculation time. The client polls every 30 seconds while visible. It does not establish when passengers were observed. |
+| `routes` | Demand, capacity, service and comparison fields from the balance preview, plus endpoints, minimum buses, base interval, estimated maximum headway and the next demand check when applicable. |
+| `allocations` | One entry per route pair, including nested source and destination summaries, bus count, distance in km, minutes, estimated total cost in INR and reason. Where multiple sources feed one route, its after values already reflect all sources. |
+| `moves` | Individual proposed bus movements. |
+| `plan_id` | Identity of this preview including underlying bus and driver selections. |
+| `history` | Smart route transfers and returns. Each outbound transfer includes its original route comparison in `detail`. Modified duration and individual projections are on the transfer itself. |
+
+### Request approvals
+
+After reviewing the full GET response, POST the same parameters and returned `plan_id` to the same endpoint. Only today's service can be submitted. This example requests reservations and notifies managers.
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"slot\":\"MORNING_PEAK\",\"duration\":90,\"plan_id\":\"$PLAN_ID\"}" \
+  "$base/reallocation/routes/"
+```
+
+The server locks depots in ID order and recomputes the plan. HTTP 409 means the review ID is absent, the plan changed or no moves remain. Refresh and review again. Each bus receives a pending transfer. No bus changes route on submission. Use the existing [transfer actions](#decisions-and-restoration) for approval, rejection, duration modification and dispatch. Inter-depot moves require both depot managers. Celery checks temporary assignments after their duration and cooldown and recommends a separately approved return when capacity allows.
+
+### Planning assumptions
+
+Smart routes classify positive capacity at or below 80% occupancy as underutilized. Above 100% is overcrowded. Other routes are balanced. A safe release must preserve the configured service floor, observed or predicted demand and a forecast for the next service window. Night and full-day plans look ahead to the following morning using that day's weekday or weekend schedule. The estimated maximum headway scales the base interval by scheduled buses divided by the protected fleet, with a lower bound of the base interval. This estimate does not guarantee individual departures.
+
+CP-SAT favors larger surpluses, shorter transfers and lower costs alongside destination urgency. Origin separation provides a distance floor when greater than the depot corridor distance. Actual dispatch times, vehicle positions and driver shifts depend on local records. A missing matching observation stays unavailable. The existing prediction pipeline uses a scheduled-capacity estimate for routes without historical model coverage. Temporary assignments and return recommendations still require human execution.
+
+Run `cd backend && .venv/bin/python manage.py test transport.test_balancing`. In `frontend`, run `flutter test` and `flutter test --platform chrome test/smart_routes_test.dart test/notification_heading_test.dart`.

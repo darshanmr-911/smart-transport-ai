@@ -1,5 +1,11 @@
 # Smart Transport AI
 
+## Smart Route Reallocation
+
+Open **Smart Route Reallocation** in the Flutter web or mobile dashboard to compare all configured active routes. **Overcrowded Routes** and **Underutilized Routes** show demand and capacity. **Recommended Transfers** groups proposed buses by source and destination. Open **View Allocation Details** to check the full network plan before requesting approval. **Before and After Analysis**, **Active Reallocations** and **Reallocation History** show projected effects and execution progress.
+
+The screen refreshes every 30 seconds while visible. Counts depend on available source records. The sample network uses modeled demand and configured fleet data. See the [route API, assumptions and approval workflow](docs/fleet.md#smart-route-reallocation). Existing Bus Reallocation, corridor optimization and manager notifications remain available.
+
 ## Intelligent Bus Reallocation
 
 Open **Bus Reallocation** on Flutter web or mobile to compare Harohalli and Ramanagara routes. Select a date and service window, review unmet demand and proposed moves, then submit today's network plan for depot approval. The depot, route and demand status filters narrow the display. Submission recalculates the entire authorized network. **Post-peak monitor & home return** opens the existing monitor.
