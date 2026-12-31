@@ -50,9 +50,13 @@ def snapshot(day, slot, *, ignore=None, smart=False):
             if timezone.localdate(event.end_datetime) >= next_day:
                 upcoming[route.pk] = event
     trips = defaultdict(list)
-    for schedule in BusSchedule.objects.filter(is_active=True,
-            day_type="WEEKEND" if day.weekday() >= 5 else "WEEKDAY").exclude(trip_status="CANCELLED"):
-        trips[schedule.route_id].append(schedule.trips_count)
+    for schedule in BusSchedule.objects.filter(is_active=True).exclude(trip_status="CANCELLED"):
+        trips[schedule.day_type, schedule.route_id].append(schedule.trips_count)
+
+    def runs_for(route, date, window):
+        day_type = "WEEKEND" if date.weekday() >= 5 else "WEEKDAY"
+        planned = trips[day_type, route.pk] or [route.trips_per_bus_per_day]
+        return max(1, int(min(planned) * TIME_SLOT_SHARES[window][0]))
 
     reserved = BusTransfer.objects.filter(is_simulation=False,
         lifecycle_status__in=ACTIVE_TRANSFER_STATES).exclude(pk=ignore)
@@ -77,7 +81,7 @@ def snapshot(day, slot, *, ignore=None, smart=False):
             bundle=bundle, event=events.get(r.pk))
         observed = observations.get(r.pk)
         demand = max(prediction["predicted_passengers"], observed.total_passengers if observed else 0)
-        runs = max(1, int(min(trips[r.pk] or [r.trips_per_bus_per_day]) * TIME_SLOT_SHARES[slot][0]))
+        runs = runs_for(r, day, slot)
         capacity = sum(b.capacity * (min(runs, deployed[b.pk] // max(1, r.estimated_trip_mins))
                        if b.pk in deployed else runs) for b in buses)
         unit = max(1, r.bus_capacity) * runs
@@ -97,8 +101,7 @@ def snapshot(day, slot, *, ignore=None, smart=False):
             next_demand = predict_route_interval_demand(
                 r, target_date=next_day, time_slot=following, bundle=bundle,
                 event=upcoming.get(r.pk))["predicted_passengers"]
-            next_runs = max(1, int(min(trips[r.pk] or [r.trips_per_bus_per_day])
-                                   * TIME_SLOT_SHARES[following][0]))
+            next_runs = runs_for(r, next_day, following)
             seats = sorted(b.capacity for b in buses if b.pk not in deployed)
             while spare and sum(seats[:max(0, len(seats)-spare)]) * next_runs < next_demand:
                 spare -= 1

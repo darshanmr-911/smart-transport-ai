@@ -280,7 +280,8 @@ def notify_transfer_recommended(
     recommendation: AllocationRecommendation | None = None,
 ) -> list[Notification]:
     """Callback invoked whenever the optimization engine proposes a new transfer or reallocation."""
-    is_realloc = transfer.is_return_transfer or (
+    smart = bool(transfer.balance and transfer.balance.get("plan_id"))
+    is_realloc = smart or transfer.is_return_transfer or (
         recommendation and recommendation.recommendation_type in ("REALLOCATION", "RETURN_TO_ORIGIN")
     )
     trigger = (
@@ -302,6 +303,12 @@ def notify_transfer_recommended(
         if is_realloc
         else f"Bus Transfer Recommended: {transfer.buses_count} Buses ({transfer.source_depot.name} -> {dest_label})"
     )
+
+    if smart:
+        event_name = "Smart Route Reallocation"
+        action = "Return" if transfer.is_return_transfer else "Reallocate"
+        title = (f"{action} bus from {transfer.source_route.code} "
+                 f"to {transfer.destination_route.code} · {transfer.balance['slot']}")
 
     return dispatch_operational_notification(
         recipients=recipients,

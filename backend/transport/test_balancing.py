@@ -158,3 +158,25 @@ class BalanceTests(TestCase):
         self.assertEqual(plan["routes"][0]["depot"], "Another depot")
         self.assertEqual(plan["routes"][0]["next_demand"],90)
         self.assertFalse(plan["moves"])
+
+    def test_smart_notification_and_return_follow_the_same_plan(self):
+        from .models import Notification
+        plan_id = self.client.get(self.smart).json()["plan_id"]
+        self.client.post(self.smart, {"plan_id": plan_id})
+        t = BusTransfer.objects.get()
+        notice = Notification.objects.filter(transfer=t, recipient=self.users[1]).get()
+        self.assertEqual(notice.event_name, "Smart Route Reallocation")
+        self.assertIn("from 0 to 1", notice.title)
+        self.act(t, 0, "APPROVE")
+        self.act(t, 1, "APPROVE")
+        for step in ["DISPATCH", "ARRIVE", "ACTIVATE"]:
+            self.act(t, 0, step)
+        t.activated_at = timezone.now() - timedelta(hours=3)
+        t.save()
+        t.assigned_buses.update(cooldown_until=None)
+        self.loads[1] = 20
+        self.assertEqual(restore(), 1)
+        child = t.followup_transfers.get()
+        self.assertEqual(child.balance["plan_id"], plan_id)
+        self.assertEqual(child.destination_route, self.routes[0])
+        self.assertEqual(len(self.client.get(self.smart).json()["history"]), 2)
