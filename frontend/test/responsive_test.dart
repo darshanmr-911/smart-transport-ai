@@ -87,6 +87,7 @@ void main() {
       "Bus Allocation Engine",
       "Transfer Approvals",
       "Bus Reallocation",
+      "Smart Route Reallocation",
       "Simulation Dashboard",
       "Crowd Monitoring",
       "Notification Center",

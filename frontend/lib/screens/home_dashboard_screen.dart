@@ -92,6 +92,13 @@ class HomeDashboardScreen extends StatefulWidget {
       routeName: '/transfer-approvals',
     ),
     const DashboardModuleItem(
+      title: 'Smart Route Reallocation',
+      subtitle: 'Route shortages, donors & transfer plans',
+      icon: Icons.alt_route_rounded,
+      accentColor: Color(0xFF00796B),
+      routeName: '/smart-route-reallocation',
+    ),
+    const DashboardModuleItem(
       title: 'Bus Reallocation',
       subtitle: 'Dynamic fleet balancing & home return',
       icon: Icons.autorenew_rounded,

@@ -1,4 +1,7 @@
 import 'dart:math';
+import 'dart:async';
+
+import 'smart_route_dashboard.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -8,13 +11,23 @@ import '../providers/transport_provider.dart';
 import 'home_return_screen.dart' show HomeReturnScreen;
 
 class BusReallocationScreen extends StatefulWidget {
-  const BusReallocationScreen({super.key});
+  const BusReallocationScreen({super.key}) : smart = false;
+  const BusReallocationScreen.smartRoutes({super.key}) : smart = true;
+  final bool smart;
   @override
   State<BusReallocationScreen> createState() => _BalanceState();
 }
 
 class _BalanceState extends State<BusReallocationScreen> {
-  static const endpoint = '/v2/reallocation/balance/';
+  String get endpoint =>
+      widget.smart ? '/v2/reallocation/routes/' : '/v2/reallocation/balance/';
+  Timer? poll;
+  @override
+  void dispose() {
+    poll?.cancel();
+    super.dispose();
+  }
+
   static const colors = {
     'Overcrowded': Colors.red,
     'Underutilized': Colors.green,
@@ -38,10 +51,18 @@ class _BalanceState extends State<BusReallocationScreen> {
   void initState() {
     super.initState();
     _load();
+    if (widget.smart) {
+      poll = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true && !busy) {
+          _load();
+        }
+      });
+    }
   }
 
   Future<void> _load({
     bool submit = false,
+    String? planId,
     int? id,
     String? action,
     int? minutes,
@@ -60,9 +81,13 @@ class _BalanceState extends State<BusReallocationScreen> {
           'duration': ?minutes,
         });
       }
-      final response = submit
-          ? await api.postJson(endpoint, params)
+      var response = submit
+          ? await api.postJson(endpoint, {...params, "plan_id": ?planId})
           : await api.getJson(endpoint, params);
+      final submitted = (response['moves'] as List?)?.length ?? 0;
+      if (submit && widget.smart) {
+        response = await api.getJson(endpoint, params);
+      }
       if (!mounted) return;
       setState(() {
         data = response;
@@ -74,7 +99,7 @@ class _BalanceState extends State<BusReallocationScreen> {
           SnackBar(
             content: Text(
               submit
-                  ? '${(response["moves"] as List).length} transfers submitted for approval'
+                  ? '$submitted transfers submitted for approval'
                   : 'Transfer updated',
             ),
           ),
@@ -137,6 +162,16 @@ class _BalanceState extends State<BusReallocationScreen> {
               'Observed • ${r["observed"] ?? "Unavailable"} ${r["provenance"] ?? ""}',
             ),
             Text('Predicted • ${r["predicted"]} · ${r["model"]}'),
+            if (widget.smart) ...[
+              Text('${r["origin"]} → ${r["destination"]}'),
+              Text(
+                'Minimum service ${r["minimum_buses"]} buses · Base interval ${r["frequency_minutes"]} min · Estimated maximum interval ${r["max_headway"]} min',
+              ),
+              if (r['next_demand'] != null)
+                Text(
+                  'Next window · ${r["next_window"]} · ${r["next_demand"]} predicted',
+                ),
+            ],
             if (r['event'] != null) Text('Event adjustment • ${r["event"]}'),
             const SizedBox(height: 8),
             bar('Demand', r['demand'], scale, color),
@@ -198,6 +233,12 @@ class _BalanceState extends State<BusReallocationScreen> {
             Text(
               'Source ${h["source_ok"] ? "✓" : "pending"} · Destination ${h["destination_ok"] ? "✓" : "pending"}${h["regional"] ? " · Regional ${h["regional_ok"] ? "✓" : "pending"}" : ""}',
             ),
+            if (widget.smart && h['detail'] != null)
+              ExpansionTile(
+                title: const Text('View Allocation Details'),
+                subtitle: const Text('Original route plan'),
+                children: [AllocationComparison(h['detail'])],
+              ),
             if (data['can_plan'] == true)
               Wrap(
                 spacing: 8,
@@ -238,7 +279,9 @@ class _BalanceState extends State<BusReallocationScreen> {
                             );
                           }
                         },
-                        child: const Text('Modify'),
+                        child: Text(
+                          widget.smart ? 'Request Modification' : 'Modify',
+                        ),
                       ),
                   ],
                   for (final step in {
@@ -262,6 +305,7 @@ class _BalanceState extends State<BusReallocationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final reviewedId = data['plan_id'] as String?;
     final all = (data['routes'] as List? ?? []).cast<Map>();
     final options = all.where((r) => depot == 'All' || r['depot'] == depot);
     final rows = options
@@ -287,7 +331,9 @@ class _BalanceState extends State<BusReallocationScreen> {
     return Scaffold(
       appBar: adaptiveBar(
         context,
-        title: const Text('Bus Reallocation'),
+        title: Text(
+          widget.smart ? 'Smart Route Reallocation' : 'Bus Reallocation',
+        ),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -305,27 +351,37 @@ class _BalanceState extends State<BusReallocationScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Text(
-                    'Intelligent Bus Reallocation',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  Text(
-                    'Dynamic fleet balancing',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const HomeReturnScreen(),
-                        ),
-                      ),
-                      icon: const Icon(Icons.history),
-                      label: const Text('Post-peak monitor & home return'),
+                  if (widget.smart) ...[
+                    Text(
+                      'Route demand and transfers',
+                      style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                  ),
+                    const Text(
+                      'Refreshes every 30 seconds while open. Observations require matching source records.',
+                    ),
+                  ] else ...[
+                    Text(
+                      'Intelligent Bus Reallocation',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    Text(
+                      'Dynamic fleet balancing',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const HomeReturnScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.history),
+                        label: const Text('Post-peak monitor & home return'),
+                      ),
+                    ),
+                  ],
                   if (busy) const LinearProgressIndicator(),
                   if (error != null) ...[
                     Text(error!),
@@ -340,11 +396,17 @@ class _BalanceState extends State<BusReallocationScreen> {
                         ChoiceField<String>(
                           label: 'Depot',
                           value: depot,
-                          options: const {
-                            'All': 'Both depots',
-                            'Harohalli': 'Harohalli',
-                            'Ramanagara': 'Ramanagara',
-                          },
+                          options: widget.smart
+                              ? {
+                                  'All': 'All depots',
+                                  for (final r in all)
+                                    r['depot'] as String: r['depot'] as String,
+                                }
+                              : const {
+                                  'All': 'Both depots',
+                                  'Harohalli': 'Harohalli',
+                                  'Ramanagara': 'Ramanagara',
+                                },
                           onChanged: (v) => setState(() {
                             depot = v ?? depot;
                             route = 0;
@@ -365,18 +427,19 @@ class _BalanceState extends State<BusReallocationScreen> {
                             page = 0;
                           }),
                         ),
-                        ChoiceField<String>(
-                          label: 'Demand status',
-                          value: status,
-                          options: {
-                            'All': 'All statuses',
-                            for (final k in colors.keys) k: k,
-                          },
-                          onChanged: (v) => setState(() {
-                            status = v ?? status;
-                            page = 0;
-                          }),
-                        ),
+                        if (!widget.smart)
+                          ChoiceField<String>(
+                            label: 'Demand status',
+                            value: status,
+                            options: {
+                              'All': 'All statuses',
+                              for (final k in colors.keys) k: k,
+                            },
+                            onChanged: (v) => setState(() {
+                              status = v ?? status;
+                              page = 0;
+                            }),
+                          ),
                         OutlinedButton.icon(
                           icon: const Icon(Icons.calendar_today),
                           label: Text(day!),
@@ -412,57 +475,75 @@ class _BalanceState extends State<BusReallocationScreen> {
                     const Text(
                       'Planning estimates, not live counts. Demand uses the higher of observed and predicted passengers. Available buses exclude outbound reservations. Wait is estimated from frequency and load.',
                     ),
-                    if (moves.isEmpty)
-                      const Text('No eligible moves for this selection.'),
-                    for (final m in moves)
-                      ListTile(
-                        leading: const Icon(Icons.swap_horiz),
-                        title: Text(
-                          '${labels[m["source"]]} → ${labels[m["destination"]]}',
+                    if (widget.smart)
+                      SmartRouteDashboard(
+                        key: ValueKey('$day-$slot-$depot-$route'),
+                        rows: rows,
+                        history: history.cast<Map>().toList(),
+                        allocations: (data['allocations'] as List).cast<Map>(),
+                        routeCard: rowCard,
+                        transfer: transfer,
+                        duration: data['duration'],
+                        submit:
+                            data['can_plan'] == true &&
+                                error == null &&
+                                reviewedId != null
+                            ? () => _load(submit: true, planId: reviewedId)
+                            : null,
+                      )
+                    else ...[
+                      if (moves.isEmpty)
+                        const Text('No eligible moves for this selection.'),
+                      for (final m in moves)
+                        ListTile(
+                          leading: const Icon(Icons.swap_horiz),
+                          title: Text(
+                            '${labels[m["source"]]} → ${labels[m["destination"]]}',
+                          ),
+                          subtitle: Text(
+                            '1 bus · ${m["minutes"]} min travel · ₹${m["cost"]} · ${data["duration"]} min deployment',
+                          ),
                         ),
-                        subtitle: Text(
-                          '1 bus · ${m["minutes"]} min travel · ₹${m["cost"]} · ${data["duration"]} min deployment',
+                      if (data['can_plan'] == true &&
+                          moves.isNotEmpty &&
+                          error == null)
+                        FilledButton(
+                          onPressed: () => _load(submit: true),
+                          child: Text(
+                            'Recalculate & submit entire network plan (${(data["moves"] as List).length} buses)',
+                          ),
                         ),
+                      ExpansionTile(
+                        title: Text('Approvals & history · ${history.length}'),
+                        subtitle: const Text(
+                          'All dates and slots for selected routes',
+                        ),
+                        initiallyExpanded: history.any(
+                          (h) => h['status'] == 'PENDING_APPROVAL',
+                        ),
+                        children: [for (final h in history) transfer(h)],
                       ),
-                    if (data['can_plan'] == true &&
-                        moves.isNotEmpty &&
-                        error == null)
-                      FilledButton(
-                        onPressed: () => _load(submit: true),
-                        child: Text(
-                          'Recalculate & submit entire network plan (${(data["moves"] as List).length} buses)',
-                        ),
+                      Wrap(
+                        spacing: 12,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('Route comparison · Page ${page + 1}'),
+                          IconButton(
+                            onPressed: page > 0
+                                ? () => setState(() => page--)
+                                : null,
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          IconButton(
+                            onPressed: (page + 1) * 10 < rows.length
+                                ? () => setState(() => page++)
+                                : null,
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
                       ),
-                    ExpansionTile(
-                      title: Text('Approvals & history · ${history.length}'),
-                      subtitle: const Text(
-                        'All dates and slots for selected routes',
-                      ),
-                      initiallyExpanded: history.any(
-                        (h) => h['status'] == 'PENDING_APPROVAL',
-                      ),
-                      children: [for (final h in history) transfer(h)],
-                    ),
-                    Wrap(
-                      spacing: 12,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text('Route comparison · Page ${page + 1}'),
-                        IconButton(
-                          onPressed: page > 0
-                              ? () => setState(() => page--)
-                              : null,
-                          icon: const Icon(Icons.chevron_left),
-                        ),
-                        IconButton(
-                          onPressed: (page + 1) * 10 < rows.length
-                              ? () => setState(() => page++)
-                              : null,
-                          icon: const Icon(Icons.chevron_right),
-                        ),
-                      ],
-                    ),
-                    for (final r in rows.skip(page * 10).take(10)) rowCard(r),
+                      for (final r in rows.skip(page * 10).take(10)) rowCard(r),
+                    ],
                   ],
                 ],
               ),

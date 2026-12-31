@@ -98,6 +98,8 @@ class _SmartTransportAppState extends State<SmartTransportApp> {
         return const AiRecommendationsScreen();
       case '/transfer-approvals':
         return const TransferApprovalScreen();
+      case '/smart-route-reallocation':
+        return const BusReallocationScreen.smartRoutes();
       case '/bus-reallocation':
         return const BusReallocationScreen();
       case '/notifications':
