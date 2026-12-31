@@ -50,6 +50,10 @@ def snapshot(day, slot, *, ignore=None):
     outgoing = set(reserved.exclude(lifecycle_status="ACTIVE").values_list("assigned_buses", flat=True))
     locked = set(reserved.values_list("assigned_buses", flat=True))
     inbound = defaultdict(int)
+    deployed = {}
+    for transfer in reserved.filter(lifecycle_status="ACTIVE", balance__isnull=False).prefetch_related("assigned_buses"):
+        for bus in transfer.assigned_buses.all():
+            deployed[bus.pk] = transfer.balance["duration"]
     for t in reserved.exclude(lifecycle_status="ACTIVE"):
         inbound[t.destination_route_id] += t.buses_count
     fleet = defaultdict(list)
@@ -65,7 +69,8 @@ def snapshot(day, slot, *, ignore=None):
         observed = observations.get(r.pk)
         demand = max(prediction["predicted_passengers"], observed.total_passengers if observed else 0)
         runs = max(1, int(min(trips[r.pk] or [r.trips_per_bus_per_day]) * TIME_SLOT_SHARES[slot][0]))
-        capacity = sum(b.capacity for b in buses) * runs
+        capacity = sum(b.capacity * (min(runs, deployed[b.pk] // max(1, r.estimated_trip_mins))
+                       if b.pk in deployed else runs) for b in buses)
         unit = max(1, r.bus_capacity) * runs
         minimum = max(1, cfg.min_route_service_buses, r.min_buses_required,
                       ceil(r.scheduled_buses * r.operator.min_route_service_ratio))
@@ -90,7 +95,7 @@ def snapshot(day, slot, *, ignore=None):
             shortage=shortage, surplus=spare, pending=inbound[r.pk],
             unmet=max(0, demand-capacity), wait=round(r.base_frequency_mins *
                 max(1, demand / max(1, capacity)) / 2, 1) if buses else None,
-            _route=r, _buses=[b for b in buses if b.pk not in locked and
+            _minimum=minimum, _route=r, _buses=[b for b in buses if b.pk not in locked and
                 b.original_depot_id == r.depot_id and b.status in ("AVAILABLE", "OPERATING")
                 and not (b.cooldown_until and b.cooldown_until > timezone.now())])
     return rows
@@ -115,6 +120,10 @@ def drivers(ignore=None):
         assigned_bus=None).exclude(pk__in=set(busy)-{None}).order_by("pk")
 
 
+def deployment_trips(row, duration):
+    return min(row["trips"], duration // max(1, row["_route"].estimated_trip_mins))
+
+
 def optimize(rows, duration):
     cfg = SystemOptimizationSetting.get_active()
     distances = {(d.source_depot_id, d.destination_depot_id): d for d in DepotDistance.objects.all()}
@@ -134,7 +143,10 @@ def optimize(rows, duration):
         if reserve < src.depot.min_reserve_buses:
             continue
         for t in rows.values():
-            need = t["shortage"] - t["pending"]
+            runs = deployment_trips(t, duration)
+            if not runs:
+                continue
+            need = ceil(t["unmet"] / (runs * max(1, t["_route"].bus_capacity))) - t["pending"]
             if need <= 0 or t["status"] != "Overcrowded":
                 continue
             dst = t["_route"]

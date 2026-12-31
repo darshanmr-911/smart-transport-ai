@@ -161,7 +161,15 @@ def execute_transfer_decision(
                         or type(duration) is not int or not
                         SystemOptimizationSetting.get_active().min_assignment_duration_mins <= duration <= 540):
                     raise ValidationError("Modify deployment minutes within shift limits, one bus per transfer.")
-                transfer.balance["duration"] = duration
+                from .balancing import drivers, occupancy
+                details = transfer.balance
+                runs = min(details["trips"], duration // max(1, transfer.destination_route.estimated_trip_mins))
+                driver = drivers(transfer.pk).filter(pk=transfer.assigned_driver_id).first()
+                if not runs or not driver or (duration + transfer.estimated_travel_mins) > 60 * (
+                        driver.max_shift_hours - driver.shift_hours_today):
+                    raise ValidationError("Choose a duration that fits the route and available driver shift.")
+                details["duration"] = duration
+                details["after"] = occupancy(details["demand"], details["capacity"] + details["seats"] * runs)
                 transfer.source_approved = transfer.destination_approved = transfer.regional_approved = False
                 comments = f"{duration} minutes. {comments}"
         before_state = {

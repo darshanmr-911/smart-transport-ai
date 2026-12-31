@@ -108,3 +108,16 @@ class BalanceTests(TestCase):
         p.provenance="TICKETING"
         p.save()
         self.assertFalse(self.client.get(self.url).json()["moves"])
+
+    def test_temporary_capacity_limited_by_duration_and_shift(self):
+        dst = self.routes[1]
+        dst.trips_per_bus_per_day = 4
+        dst.save()
+        self.loads[1] = 300
+        plan = self.client.post(self.url).json()
+        self.assertEqual(plan["routes"][1]["after_capacity"], 250)
+        t = BusTransfer.objects.get()
+        self.assertEqual(t.balance["after"], 120)
+        self.act(t, 0, "REQUEST_MODIFICATION", duration=180)
+        self.assertEqual(t.balance["after"], 100)
+        self.act(t, 0, "REQUEST_MODIFICATION", 400, duration=540)

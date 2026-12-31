@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .balancing import DEPOTS, TIME_SLOT_SHARES, corridor, drivers, occupancy, optimize, snapshot
+from .balancing import DEPOTS, TIME_SLOT_SHARES, corridor, deployment_trips, drivers, occupancy, optimize, snapshot
 from .models import BusTransfer, Depot, DepotDistance, SystemOptimizationSetting
 from .notification_service import notify_transfer_recommended
 from .permissions import IsManagerOrAdminWriteAuthenticatedRead, get_user_profile, get_user_role
@@ -30,6 +30,7 @@ def propose(move, day, slot, duration, actor, parent=None, regional=False):
     src, dst = s["_route"], t["_route"]
     reason = ("Demand normalized. Restore original route." if parent else
               f"{t['event'] or slot} forecast exceeds capacity. Source retains minimum service.")
+    runs = t["trips"] if parent else deployment_trips(t, duration)
     transfer = BusTransfer.objects.create(
         transfer_code=f"BAL-{uuid4().hex}", source_depot=src.depot, destination_depot=dst.depot,
         source_route=src, destination_route=dst, assigned_driver=driver,
@@ -41,10 +42,20 @@ def propose(move, day, slot, duration, actor, parent=None, regional=False):
         requires_regional_approval=regional or src.depot.region != dst.depot.region,
         balance=dict(date=str(day), slot=slot, duration=duration,
             source=s["depot"]+" / "+s["route"], destination=t["depot"]+" / "+t["route"],
-            before=t["occupancy"], after=occupancy(t["demand"], t["capacity"]+bus.capacity*t["trips"])))
+            before=t["occupancy"], capacity=t["capacity"], trips=t["trips"],
+            demand=t["demand"], seats=bus.capacity,
+            after=occupancy(t["demand"], t["capacity"]+bus.capacity*runs)))
     transfer.assigned_buses.add(bus)
     notify_transfer_recommended(transfer)
     return transfer
+
+
+def safe_release(s, parent, bus):
+    if not parent:
+        return s["surplus"] > 0
+    contribution = bus.capacity * deployment_trips(s, parent.balance["duration"])
+    return (s["buses"] > s["_minimum"] and s["capacity"] - contribution >= s["demand"]
+            and bus.current_route_id == s["id"])
 
 
 def check_dispatch(t, buses):
@@ -60,7 +71,7 @@ def check_dispatch(t, buses):
     if not t.is_return_transfer and (not s or b not in s["_buses"] or not dst
             or dst["status"] != "Overcrowded" or b.capacity < dst["_route"].bus_capacity):
         raise ValidationError("Replan with the current demand and vehicle availability.")
-    if (not s or not dst or not s["surplus"] or b.current_route_id != t.source_route_id
+    if (not s or not dst or not safe_release(s, t.parent_transfer, b) or b.current_route_id != t.source_route_id
             or b.current_depot_id != t.source_depot_id or b.is_simulation
             or b.status not in ("AVAILABLE", "OPERATING", "ALLOCATED_TEMP")
             or (b.cooldown_until and b.cooldown_until > timezone.now())
@@ -92,7 +103,7 @@ def restore():
         rows = snapshot(day, slot)
         s, t = rows.get(parent.destination_route_id), rows.get(parent.source_route_id)
         b = parent.assigned_buses.first()
-        if not s or not t or not s["surplus"] or not b or (b.cooldown_until and b.cooldown_until > now):
+        if not s or not t or not b or not safe_release(s, parent, b) or (b.cooldown_until and b.cooldown_until > now):
             continue
         arc = corridor(s["_route"], t["_route"], distances(), cfg)
         if not arc:
@@ -146,11 +157,12 @@ class BalanceView(APIView):
             links.append(dict(source=s["id"], destination=t["id"], cost=arc.cost_per_bus_inr,
                               minutes=arc.travel_mins))
             for row, sign in [(s,-1),(t,1)]:
-                row["after_capacity"] += sign*b.capacity*row["trips"]
+                row["after_capacity"] += sign*b.capacity*(row["trips"] if sign < 0 else deployment_trips(row, duration))
                 row["after_buses"] += sign
         for r in rows.values():
             route = r.pop("_route")
             r.pop("_buses")
+            r.pop("_minimum")
             r["after_unmet"] = max(0,r["demand"]-r["after_capacity"])
             r["after_occupancy"] = occupancy(r["demand"],r["after_capacity"])
             r["after_wait"] = (round(route.base_frequency_mins * max(1,r["demand"]/max(1,r["after_capacity"]))
