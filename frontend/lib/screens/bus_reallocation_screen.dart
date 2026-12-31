@@ -1,104 +1,298 @@
-import '../core/widgets/responsive.dart';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../core/widgets/bus_loading_widget.dart';
-import '../core/widgets/status_badge.dart';
+import '../core/widgets/responsive.dart';
 import '../providers/transport_provider.dart';
+import 'home_return_screen.dart' show HomeReturnScreen;
 
 class BusReallocationScreen extends StatefulWidget {
   const BusReallocationScreen({super.key});
-
   @override
-  State<BusReallocationScreen> createState() => _BusReallocationScreenState();
+  State<BusReallocationScreen> createState() => _BalanceState();
 }
 
-class _BusReallocationScreenState extends State<BusReallocationScreen> {
-  Map<String, dynamic>? _payload;
-  Map<String, dynamic>? _lastTrigger;
-  bool _isLoading = true;
-  bool _isEvaluating = false;
-  bool _forceEventCompleted = true;
-  String? _error;
+class _BalanceState extends State<BusReallocationScreen> {
+  static const endpoint = '/v2/reallocation/balance/';
+  static const colors = {
+    'Overcrowded': Colors.red,
+    'Underutilized': Colors.green,
+    'Balanced': Colors.blue,
+  };
+  static const slots = {
+    'FULL_DAY': 'Full day',
+    'MORNING_PEAK': 'Morning peak',
+    'MIDDAY': 'Midday',
+    'EVENING_PEAK': 'Evening peak',
+    'NIGHT': 'Night',
+  };
+  Map data = {};
+  String depot = 'All', status = 'All', slot = 'FULL_DAY';
+  String? day, error;
+  int route = 0;
+  bool busy = false;
+  int page = 0;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadData());
+    _load();
   }
 
-  Future<void> _loadData() async {
+  Future<void> _load({
+    bool submit = false,
+    int? id,
+    String? action,
+    int? minutes,
+  }) async {
+    if (busy) return;
     setState(() {
-      _isLoading = true;
-      _error = null;
+      busy = true;
+      error = null;
     });
+    final api = context.read<TransportProvider>().api;
+    final params = {'slot': slot, 'date': ?day};
     try {
-      final res = await context
-          .read<TransportProvider>()
-          .api
-          .fetchReallocationStatus();
+      if (id != null) {
+        await api.executeTransferAction(id, {
+          'action': action,
+          'duration': ?minutes,
+        });
+      }
+      final response = submit
+          ? await api.postJson(endpoint, params)
+          : await api.getJson(endpoint, params);
       if (!mounted) return;
-      setState(() => _payload = res);
+      setState(() {
+        data = response;
+        day = response['date'];
+        page = 0;
+      });
+      if (submit || id != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              submit
+                  ? '${(response["moves"] as List).length} transfers submitted for approval'
+                  : 'Transfer updated',
+            ),
+          ),
+        );
+      }
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.toString());
+      if (mounted) setState(() => error = e.toString());
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
-  Future<void> _triggerReallocation() async {
-    final provider = context.read<TransportProvider>();
-    setState(() => _isEvaluating = true);
-    try {
-      final res = await provider.api.triggerReallocationEvaluation({
-        'force_event_completed': _forceEventCompleted,
-        'materialize': true,
-      });
-      await provider.refreshUnreadNotifications();
-      if (!mounted) return;
-      setState(() => _lastTrigger = res);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Evaluated ${res['evaluated_active_transfers']} active deployments -> '
-            '${res['recommendations_count']} return/reallocation recommendation(s) generated.',
+  String pct(dynamic value) => value == null ? 'No capacity' : '$value%';
+  String wait(dynamic value) => value == null ? 'Unknown' : '$value min';
+  Widget bar(String label, num amount, num scale, Color color) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        SizedBox(width: 92, child: Text(label)),
+        Expanded(
+          child: LinearProgressIndicator(
+            value: amount / scale,
+            color: color,
+            minHeight: 8,
           ),
         ),
-      );
-      await _loadData();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Reallocation evaluation failed: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _isEvaluating = false);
-    }
+        const SizedBox(width: 8),
+        Text('$amount'),
+      ],
+    ),
+  );
+
+  Widget rowCard(Map r) {
+    final color = colors[r['status']]!;
+    final scale = [
+      1,
+      r['demand'],
+      r['capacity'],
+      r['after_capacity'],
+    ].cast<num>().reduce(max);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${r["depot"]}  /  ${r["route"]}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Row(
+              children: [
+                Icon(Icons.circle, color: color, size: 12),
+                const SizedBox(width: 6),
+                Text(r['status']),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Observed • ${r["observed"] ?? "Unavailable"} ${r["provenance"] ?? ""}',
+            ),
+            Text('Predicted • ${r["predicted"]} · ${r["model"]}'),
+            if (r['event'] != null) Text('Event adjustment • ${r["event"]}'),
+            const SizedBox(height: 8),
+            bar('Demand', r['demand'], scale, color),
+            bar('Capacity', r['capacity'], scale, Colors.blueGrey),
+            bar('After plan', r['after_capacity'], scale, Colors.indigo),
+            const Divider(),
+            Text(
+              'Buses ${r["buses"]} → ${r["after_buses"]} · Required ${r["required"]} · Trips per bus ${r["trips"]}',
+            ),
+            Text(
+              'Shortage ${r["shortage"]} · Surplus ${r["surplus"]} · Inbound reservations ${r["pending"]}',
+            ),
+            Text(
+              'Occupancy ${pct(r["occupancy"])} → ${pct(r["after_occupancy"])}',
+            ),
+            Text('Unmet passengers ${r["unmet"]} → ${r["after_unmet"]}'),
+            Text(
+              'Estimated wait ${wait(r["wait"])} → ${wait(r["after_wait"])}',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget transfer(Map h) {
+    final pending = h['status'] == 'PENDING_APPROVAL';
+    final id = h['id'] as int;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.circle,
+                  size: 12,
+                  color: pending ? Colors.orange : Colors.blueGrey,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('${h["status"]} · ${h["date"]} · ${h["slot"]}'),
+                ),
+              ],
+            ),
+            Text(
+              '${h["source"]} → ${h["destination"]}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text('${h["count"]} bus · ${h["reason"]}'),
+            Text(
+              'Forecast ${h["predicted"]} · Occupancy ${pct(h["before"])} → ${pct(h["after"])}',
+            ),
+            Text(
+              'Travel ${h["minutes"]} min · ₹${h["cost"]} · ${h["duration"] == 0 ? "Return" : "Deployment ${h["duration"]} min"}',
+            ),
+            Text(
+              'Source ${h["source_ok"] ? "✓" : "pending"} · Destination ${h["destination_ok"] ? "✓" : "pending"}${h["regional"] ? " · Regional ${h["regional_ok"] ? "✓" : "pending"}" : ""}',
+            ),
+            if (data['can_plan'] == true)
+              Wrap(
+                spacing: 8,
+                children: [
+                  if (pending) ...[
+                    FilledButton(
+                      onPressed: () => _load(id: id, action: 'APPROVE'),
+                      child: const Text('Approve'),
+                    ),
+                    TextButton(
+                      onPressed: () => _load(id: id, action: 'REJECT'),
+                      child: const Text('Reject'),
+                    ),
+                    if (h['duration'] != 0)
+                      TextButton(
+                        onPressed: () async {
+                          final minutes = await showDialog<int>(
+                            context: context,
+                            builder: (ctx) => SimpleDialog(
+                              title: const Text(
+                                'Modify deployment and restart approval',
+                              ),
+                              children: [
+                                for (final m in [90, 120, 180, 240, 300, 360])
+                                  if (m != h['duration'])
+                                    SimpleDialogOption(
+                                      onPressed: () => Navigator.pop(ctx, m),
+                                      child: Text('$m minutes'),
+                                    ),
+                              ],
+                            ),
+                          );
+                          if (minutes != null && mounted) {
+                            await _load(
+                              id: id,
+                              action: 'REQUEST_MODIFICATION',
+                              minutes: minutes,
+                            );
+                          }
+                        },
+                        child: const Text('Modify'),
+                      ),
+                  ],
+                  for (final step in {
+                    'APPROVED': 'DISPATCH',
+                    'DISPATCHED': 'ARRIVE',
+                    'IN_TRANSIT': 'ARRIVE',
+                    'ARRIVED': 'ACTIVATE',
+                  }.entries)
+                    if (step.key == h['status'])
+                      OutlinedButton(
+                        onPressed: () => _load(id: id, action: step.value),
+                        child: Text(step.value),
+                      ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final displaced = (_payload?['displaced_buses'] as List<dynamic>?) ?? [];
-    final transfers =
-        (_payload?['active_or_recent_reallocation_transfers']
-            as List<dynamic>?) ??
-        [];
-    final liveEval =
-        (_lastTrigger ?? _payload?['live_evaluation']) as Map<String, dynamic>?;
-    final decisions = (liveEval?['decisions'] as List<dynamic>?) ?? [];
-    final guards = (liveEval?['skipped_by_guards'] as List<dynamic>?) ?? [];
-
+    final all = (data['routes'] as List? ?? []).cast<Map>();
+    final options = all.where((r) => depot == 'All' || r['depot'] == depot);
+    final rows = options
+        .where(
+          (r) =>
+              (route == 0 || r['id'] == route) &&
+              (status == 'All' || r['status'] == status),
+        )
+        .toList();
+    final ids = rows.map((r) => r['id']).toSet();
+    final labels = {
+      for (final r in all) r['id']: '${r["depot"]} / ${r["route"]}',
+    };
+    final moves = (data['moves'] as List? ?? [])
+        .where(
+          (m) => ids.contains(m['source']) || ids.contains(m['destination']),
+        )
+        .toList();
+    final history = (data['history'] as List? ?? []).where(
+      (h) => ids.contains(h['source_id']) || ids.contains(h['destination_id']),
+    );
+    int sum(String key) => rows.fold<int>(0, (a, r) => a + (r[key] as int));
     return Scaffold(
       appBar: adaptiveBar(
         context,
-        title: const Text('Automatic Bus Reallocation & Home Return'),
+        title: const Text('Bus Reallocation'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
+            onPressed: busy ? null : () => _load(),
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _isLoading ? null : _loadData,
           ),
         ],
       ),
@@ -106,187 +300,173 @@ class _BusReallocationScreenState extends State<BusReallocationScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1080),
-            child: _isLoading && _payload == null
-                ? const BusLoadingWidget(
-                    message: 'Checking displaced buses, cooldowns & post-peak demand drops...',
-                  )
-                : _error != null && _payload == null
-                ? Center(child: Text('Error: $_error'))
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Continuous Post-Peak Demand Drop Monitor',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                const Text(
-                                  'Compares original home-depot requirements against secondary high-demand shortages while enforcing minimum assignment duration and cooldown guards.',
-                                  style: TextStyle(fontSize: 12.5),
-                                ),
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 12,
-                                  runSpacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    FilterChip(
-                                      label: const Text(
-                                        'Post-Event Completion Mode (Bypass Cooldown)',
-                                      ),
-                                      selected: _forceEventCompleted,
-                                      onSelected: (v) => setState(
-                                        () => _forceEventCompleted = v,
-                                      ),
-                                    ),
-                                    FilledButton.icon(
-                                      onPressed: _isEvaluating
-                                          ? null
-                                          : _triggerReallocation,
-                                      icon: const Icon(
-                                        Icons.autorenew_rounded,
-                                        size: 18,
-                                      ),
-                                      label: Text(
-                                        _isEvaluating ? 'Evaluating...' : 'Evaluate Return / Reallocation Now',
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (guards.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    'Anti-Thrashing Guards Active (${guards.length}): '
-                                    '${guards.map((g) => '${(g as Map)['transfer_code']} [${g['guard']}]').join(', ')}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontStyle: FontStyle.italic,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
+            child: AbsorbPointer(
+              absorbing: busy,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    'Intelligent Bus Reallocation',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  Text(
+                    'Dynamic fleet balancing',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const HomeReturnScreen(),
                         ),
-                        if (decisions.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          const Text(
-                            'Recommended Post-Peak Return / Reallocation Plans',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ...decisions.map((raw) {
-                            final d = raw as Map<String, dynamic>;
-                            return Card(
-                              margin: const EdgeInsets.only(bottom: 10),
-                              child: ListTile(
-                                title: Text(
-                                  '${d['from_depot_name']} -> ${d['destination_label']} (${d['buses_to_move']} Buses)',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${d['action_mode']} · Demand Drop: -${d['demand_drop_pct']}% · '
-                                  'Distance: ${d['distance_km']} km (${d['estimated_travel_mins']} min)\n${d['reason']}',
-                                ),
-                                isThreeLine: true,
-                                trailing: const StatusBadge(
-                                  label: 'Reallocate',
-                                  compact: true,
-                                ),
-                              ),
-                            );
-                          }),
-                        ],
-                        const SizedBox(height: 14),
-                        Text(
-                          'Displaced Temporary Buses (${displaced.length} Currently Away From Home Depot)',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        if (displaced.isEmpty)
-                          const Card(
-                            child: Padding(
-                              padding: EdgeInsets.all(18),
-                              child: Text(
-                                'All fleet vehicles are currently operating at their original home depots.',
-                              ),
-                            ),
-                          )
-                        else
-                          ...displaced.take(25).map((raw) {
-                            final b = raw as Map<String, dynamic>;
-                            return Card(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              child: ListTile(
-                                leading: const Icon(
-                                  Icons.swap_horiz_rounded,
-                                  color: Color(0xFF6A1B9A),
-                                ),
-                                title: Text(
-                                  '${b['registration_number']} · Home: ${b['original_depot']} -> Current: ${b['current_depot']}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  'Route: ${b['current_route'] ?? 'Standby'} · Cooldown Active: ${b['in_cooldown']}',
-                                ),
-                                trailing: StatusBadge(
-                                  label: '${b['status']}',
-                                  compact: true,
-                                ),
-                              ),
-                            );
-                          }),
-                        if (transfers.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          Text(
-                            'Active & Completed Reallocation Transfers (${transfers.length})',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ...transfers.map((raw) {
-                            final t = raw as Map<String, dynamic>;
-                            return Card(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              child: ListTile(
-                                title: Text(
-                                  '${t['transfer_code']}: ${t['source_depot_name']} -> ${t['destination_label']} (${t['buses_count']} buses)',
-                                ),
-                                subtitle: Text('${t['reason']}'),
-                                trailing: StatusBadge(
-                                  label: '${t['lifecycle_status']}',
-                                  compact: true,
-                                ),
-                              ),
-                            );
-                          }),
-                        ],
-                      ],
+                      ),
+                      icon: const Icon(Icons.history),
+                      label: const Text('Post-peak monitor & home return'),
                     ),
                   ),
+                  if (busy) const LinearProgressIndicator(),
+                  if (error != null) ...[
+                    Text(error!),
+                    TextButton(
+                      onPressed: () => _load(),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                  if (data.isNotEmpty) ...[
+                    FormColumns(
+                      children: [
+                        ChoiceField<String>(
+                          label: 'Depot',
+                          value: depot,
+                          options: const {
+                            'All': 'Both depots',
+                            'Harohalli': 'Harohalli',
+                            'Ramanagara': 'Ramanagara',
+                          },
+                          onChanged: (v) => setState(() {
+                            depot = v ?? depot;
+                            route = 0;
+                            page = 0;
+                          }),
+                        ),
+                        ChoiceField<int>(
+                          label: 'Route',
+                          search: true,
+                          value: route,
+                          options: {
+                            0: 'All routes',
+                            for (final r in options)
+                              r['id'] as int: r['route'] as String,
+                          },
+                          onChanged: (v) => setState(() {
+                            route = v ?? route;
+                            page = 0;
+                          }),
+                        ),
+                        ChoiceField<String>(
+                          label: 'Demand status',
+                          value: status,
+                          options: {
+                            'All': 'All statuses',
+                            for (final k in colors.keys) k: k,
+                          },
+                          onChanged: (v) => setState(() {
+                            status = v ?? status;
+                            page = 0;
+                          }),
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.calendar_today),
+                          label: Text(day!),
+                          onPressed: () async {
+                            final date = await showDatePicker(
+                              context: context,
+                              initialDate: DateTime.parse(day!),
+                              firstDate: DateTime(2000),
+                              lastDate: DateTime(2100),
+                            );
+                            if (date != null && mounted) {
+                              day = date.toIso8601String().split('T').first;
+                              await _load();
+                            }
+                          },
+                        ),
+                        ChoiceField<String>(
+                          label: 'Time slot',
+                          value: slot,
+                          options: slots,
+                          onChanged: (v) {
+                            slot = v ?? slot;
+                            _load();
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      '${rows.length} routes · Unmet demand ${sum("unmet")} → ${sum("after_unmet")} passengers',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const Text(
+                      'Planning estimates, not live counts. Demand uses the higher of observed and predicted passengers. Available buses exclude outbound reservations. Wait is estimated from frequency and load.',
+                    ),
+                    if (moves.isEmpty)
+                      const Text('No eligible moves for this selection.'),
+                    for (final m in moves)
+                      ListTile(
+                        leading: const Icon(Icons.swap_horiz),
+                        title: Text(
+                          '${labels[m["source"]]} → ${labels[m["destination"]]}',
+                        ),
+                        subtitle: Text(
+                          '1 bus · ${m["minutes"]} min travel · ₹${m["cost"]} · ${data["duration"]} min deployment',
+                        ),
+                      ),
+                    if (data['can_plan'] == true &&
+                        moves.isNotEmpty &&
+                        error == null)
+                      FilledButton(
+                        onPressed: () => _load(submit: true),
+                        child: Text(
+                          'Recalculate & submit entire network plan (${(data["moves"] as List).length} buses)',
+                        ),
+                      ),
+                    ExpansionTile(
+                      title: Text('Approvals & history · ${history.length}'),
+                      subtitle: const Text(
+                        'All dates and slots for selected routes',
+                      ),
+                      initiallyExpanded: history.any(
+                        (h) => h['status'] == 'PENDING_APPROVAL',
+                      ),
+                      children: [for (final h in history) transfer(h)],
+                    ),
+                    Wrap(
+                      spacing: 12,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text('Route comparison · Page ${page + 1}'),
+                        IconButton(
+                          onPressed: page > 0
+                              ? () => setState(() => page--)
+                              : null,
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                        IconButton(
+                          onPressed: (page + 1) * 10 < rows.length
+                              ? () => setState(() => page++)
+                              : null,
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                      ],
+                    ),
+                    for (final r in rows.skip(page * 10).take(10)) rowCard(r),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

@@ -93,7 +93,7 @@ class HomeDashboardScreen extends StatefulWidget {
     ),
     const DashboardModuleItem(
       title: 'Bus Reallocation',
-      subtitle: 'Post-peak return & cooldown guards',
+      subtitle: 'Dynamic fleet balancing & home return',
       icon: Icons.autorenew_rounded,
       accentColor: Color(0xFF0277BD),
       routeName: '/bus-reallocation',
