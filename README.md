@@ -1,5 +1,11 @@
 # Smart Transport AI
 
+## Intelligent Bus Reallocation
+
+Open **Bus Reallocation** on Flutter web or mobile to compare Harohalli and Ramanagara routes. Select a date and service window, review unmet demand and proposed moves, then submit today's network plan for depot approval. The depot, route and demand status filters narrow the display. Submission recalculates the entire authorized network. **Post-peak monitor & home return** opens the existing monitor.
+
+Run `backend/.venv/bin/python backend/manage.py migrate` before starting the API and restart Celery worker and Beat for return checks. See the [fleet balancing API and assumptions](docs/fleet.md#intelligent-bus-reallocation) before using the estimates. The sample fleet and modeled demand do not establish real-time service availability.
+
 ## Daily demand, 2027 event intelligence, and planning
 
 Open **Dataset Import → Daily demand** for administrator upload, 4-model training (`Mean`, `Weekday`, `Ridge`, `Forest`) and rollback. Open **Upcoming Events** to browse the **3-tab IST Event Calendar** (**Confirmed Upcoming**, **AI-Estimated 2027**, **Historical 2025–2026**), filter by search/status/year/month/date-range/category/depot/route/verification/sort, manage manual events (add/edit with date revision history, soft-archive/restore, and Admin-only delete), record append-only `EventReview` 2027 date verifications, and open the **Event Analysis & Forecast** screen (`EventAnalysisDetailScreen`) with a Normal vs Event vs Capacity `fl_chart` comparison, separate trip vs physical bus counts, OR-Tools inter-depot transfer preview, provenance badges, and PDF/Excel report exports.

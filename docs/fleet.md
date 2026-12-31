@@ -271,3 +271,47 @@ For server deployment provision PostgreSQL and Redis with credentials, set DB_FA
 - Redis worker and Beat operation was not verified against a running broker. Celery task logic was tested directly.
 - Firebase was tested with mocked transport only. Set FCM_ENABLED=true, FCM_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS to a private server-side credential file. Register valid device tokens. Native Flutter Firebase registration and device receipt remain unverified. No credential belongs in the app or Git.
 - The calculator uses one shared event window and a post-peak drop. Separate schedules per simultaneous event, live dispatch telemetry and automatic physical bus movement are outside this simulation. The legacy analytics screens retain historical sample periods.
+
+## Intelligent Bus Reallocation
+
+The shared Flutter web and mobile screen uses the JWT-authenticated Django API. Apply migration `0006_route_balance` and use the PostgreSQL, Redis, worker and Beat setup above for coordinated reservations and periodic return checks. SQLite is suitable for a single-user preview. It lacks PostgreSQL row locking.
+
+### Preview and submit
+
+```sh
+base=http://127.0.0.1:8000/api/v2
+curl -H "Authorization: Bearer $TOKEN" "$base/reallocation/balance/?slot=MORNING_PEAK"
+```
+
+`GET /api/v2/reallocation/balance/` accepts optional `date` (YYYY-MM-DD, default server local date), `slot` (FULL_DAY, MORNING_PEAK, MIDDAY, EVENING_PEAK or NIGHT) and `duration` (deployment minutes, default 90, capped at 540 and subject to the configured minimum). Dates outside today use the current fleet for what-if comparisons. Select depot, route and demand status in the client. History spans dates and slots for the selected routes.
+
+`POST /api/v2/reallocation/balance/` accepts the same fields as JSON, for example `{"slot":"EVENING_PEAK","duration":120}`. Managers submit today's entire authorized plan. The server locks depots, recalculates, reserves individual vehicles and drivers, creates pending transfers and notifies managers. A preview reserves nothing. Check the returned plan since demand and fleet availability can change.
+
+- `routes` includes observed counts and provenance, predicted counts and model, event, planning demand, buses, trips, required buses, shortage, surplus, status, capacity, occupancy, unmet passengers and estimated wait. Compare `capacity`, `buses`, `occupancy`, `unmet` and `wait` with their `after_` counterparts. Null occupancy or wait means there is no service capacity to estimate it from.
+- `moves` links source and destination route IDs with estimated travel minutes and cost in INR per bus. An empty list can mean no route has safely releasable capacity. Check `after_unmet` even when moves exist.
+- `history` lists saved transfers, including approval flags, route names, reason, forecast, travel time, cost, duration and destination occupancy for each individual move. Aggregate route comparisons reflect all moves in that calculation. Pending movements are orange. In subsequent previews reserved outbound vehicles are unavailable and pending inbound buses receive no operational capacity credit until activation.
+
+### Decisions and restoration
+
+Send JSON to `POST /api/v2/transfers/{id}/action/` with the relevant manager's token.
+
+| Body | Effect |
+|---|---|
+| `{"action":"APPROVE"}` | Record the caller's approval stage. Each involved depot manager must approve. The same depot requires one decision. Regional approval also applies for cross-region moves or when the plan reaches the configured threshold. |
+| `{"action":"REJECT"}` | Release the reservation. Refresh the preview for alternatives. |
+| `{"action":"REQUEST_MODIFICATION","duration":120}` | Adjust temporary deployment minutes within the shift and restart approvals. Each transfer represents one bus. Reject individual proposals to reduce quantity. |
+| `{"action":"DISPATCH"}` | Recheck date, source capacity, route, crew, cooldown and corridor. |
+| `{"action":"ARRIVE"}` then `{"action":"ACTIVATE"}` | Record arrival and start the assignment. An intermediate IN_TRANSIT update is optional. |
+| `{"action":"CANCEL"}` | Cancel before dispatch. |
+
+Invalid planning windows and unsafe actions return 400. Unauthorized stages return 403. The existing Celery demand monitor expires prior-day pending and approved reservations. After deployment and cooldown, it checks demand again in the original slot. When the receiving route can release the bus and a return crew and corridor are available, it proposes the reverse journey. Approve and execute that transfer to restore the original route. The legacy post-peak evaluator skips these assignments.
+
+### Reading the estimates
+
+- The interval pipeline uses historical workbook models where available and a labeled scheduled-capacity baseline otherwise. Non-simulation upcoming or active events linked to affected routes adjust forecasts by service date. This includes festivals, cricket and public events. The event adjustment is date-based and may extend beyond event hours.
+- The latest matching daily or slot observation from historical, ticketing or manual records is shown separately. Monthly totals, simulation and synthetic records cannot populate that field. Planning uses the larger of observation and prediction.
+- Capacity uses serviceable assigned vehicles and the lowest active weekday or weekend scheduled trip count, falling back to route trips. The slot share estimates trips with a one-trip minimum. Additional trips are capped by deployment minutes divided by estimated trip minutes. Dispatchers should check departure times and crew rosters. The model does not reschedule individual departures.
+- Overcrowded (red) means demand exceeds capacity. Underutilized (green) means demand is at most 70% of positive capacity. Other routes are balanced (blue). The service floor uses the maximum of one bus, route and system minima, and the operator's minimum fraction of scheduled buses. A green route may have no transferable surplus.
+- OR-Tools CP-SAT considers shortage, demand, estimated wait, time and cost. Transfers require compatible service and operator, depot reserves, an authorized inter-depot corridor, a driver with remaining shift and a conductor. The wait estimate starts at half the base headway, scales with overload and adjusts for changes in bus count. These projections are planning estimates without live dispatch or queue measurements.
+
+Run `cd backend && .venv/bin/python manage.py test transport.test_balancing`. From `frontend`, run `flutter test test/balance_test.dart` and `flutter test --platform chrome test/balance_test.dart`.
