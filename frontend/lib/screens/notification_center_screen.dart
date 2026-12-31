@@ -211,39 +211,9 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  if (!isRead)
-                                    Container(
-                                      width: 9,
-                                      height: 9,
-                                      margin: const EdgeInsets.only(right: 8),
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFFC62828),
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                  Expanded(
-                                    child: Text(
-                                      '${n['title']}',
-                                      style: TextStyle(
-                                        fontWeight: isRead
-                                            ? FontWeight.w700
-                                            : FontWeight.w900,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ),
-                                  StatusBadge(
-                                    label: '${n['priority_level']}',
-                                    compact: true,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  StatusBadge(
-                                    label: '${n['approval_status']}',
-                                    compact: true,
-                                  ),
-                                ],
+                              NotificationHeading(
+                                notification: n,
+                                isRead: isRead,
                               ),
                               const SizedBox(height: 8),
                               Wrap(
@@ -373,4 +343,59 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
       ),
     );
   }
+}
+
+class NotificationHeading extends StatelessWidget {
+  const NotificationHeading({
+    super.key,
+    required this.notification,
+    required this.isRead,
+  });
+  final Map notification;
+  final bool isRead;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final title = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!isRead)
+            const Padding(
+              padding: EdgeInsets.only(top: 5, right: 8),
+              child: Icon(Icons.circle, size: 9, color: Color(0xFFC62828)),
+            ),
+          Expanded(
+            child: Text(
+              '${notification['title']}',
+              style: TextStyle(
+                fontWeight: isRead ? FontWeight.w700 : FontWeight.w900,
+                fontSize: 15,
+              ),
+            ),
+          ),
+        ],
+      );
+      final badges = Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final key in ['priority_level', 'approval_status'])
+            StatusBadge(label: '${notification[key]}', compact: true),
+        ],
+      );
+      if (box.maxWidth < MediaQuery.textScalerOf(context).scale(640)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [title, const SizedBox(height: 8), badges],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: title),
+          const SizedBox(width: 12),
+          Flexible(child: badges),
+        ],
+      );
+    },
+  );
 }
