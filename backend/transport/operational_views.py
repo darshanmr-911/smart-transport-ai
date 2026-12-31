@@ -1143,13 +1143,13 @@ class AutomaticReallocationEvaluateView(APIView):
 
 
 class TransferListView(APIView):
-    """List operational BusTransfers with role/depot filtering and full approval audit trail."""
+    """List operational BusTransfers with role/depot filtering, real DB status counts, and full approval audit trail."""
 
     permission_classes = [IsAuthenticatedRole]
 
     def get(self, request):
         status_q = (request.query_params.get("status") or "").strip().upper()
-        qs = BusTransfer.objects.select_related(
+        base_qs = BusTransfer.objects.select_related(
             "source_depot",
             "destination_depot",
             "assigned_driver",
@@ -1158,19 +1158,56 @@ class TransferListView(APIView):
         ).prefetch_related("assigned_buses", "approvals", "approvals__approver").filter(
             is_simulation=False
         )
-        if status_q and status_q != "ALL":
-            qs = qs.filter(lifecycle_status=status_q)
 
         role = get_user_role(request.user)
         if role == UserRoleChoices.DRIVER:
             drv = getattr(request.user, "driver_record", None)
             if drv:
-                qs = qs.filter(source_depot_id=drv.current_depot_id) | qs.filter(assigned_driver=drv)
+                base_qs = base_qs.filter(source_depot_id=drv.current_depot_id) | base_qs.filter(
+                    assigned_driver=drv
+                )
+
+        status_counts = {
+            "ALL": base_qs.count(),
+            "PROPOSED": base_qs.filter(lifecycle_status=TransferLifecycleChoices.PROPOSED).count(),
+            "PENDING_APPROVAL": base_qs.filter(
+                lifecycle_status__in=[
+                    TransferLifecycleChoices.PENDING_APPROVAL,
+                    TransferLifecycleChoices.PROPOSED,
+                ]
+            ).count(),
+            "APPROVED": base_qs.filter(lifecycle_status=TransferLifecycleChoices.APPROVED).count(),
+            "DISPATCHED": base_qs.filter(lifecycle_status=TransferLifecycleChoices.DISPATCHED).count(),
+            "IN_TRANSIT": base_qs.filter(lifecycle_status=TransferLifecycleChoices.IN_TRANSIT).count(),
+            "ARRIVED": base_qs.filter(lifecycle_status=TransferLifecycleChoices.ARRIVED).count(),
+            "ACTIVE": base_qs.filter(lifecycle_status=TransferLifecycleChoices.ACTIVE).count(),
+            "REALLOCATION_REQUESTED": base_qs.filter(
+                lifecycle_status=TransferLifecycleChoices.REALLOCATION_REQUESTED
+            ).count(),
+            "RETURNED": base_qs.filter(lifecycle_status=TransferLifecycleChoices.RETURNED).count(),
+            "REALLOCATED": base_qs.filter(lifecycle_status=TransferLifecycleChoices.REALLOCATED).count(),
+            "REJECTED": base_qs.filter(lifecycle_status=TransferLifecycleChoices.REJECTED).count(),
+            "CANCELLED": base_qs.filter(lifecycle_status=TransferLifecycleChoices.CANCELLED).count(),
+        }
+
+        qs = base_qs
+        if status_q and status_q != "ALL":
+            if status_q == "PENDING_APPROVAL":
+                qs = qs.filter(
+                    lifecycle_status__in=[
+                        TransferLifecycleChoices.PENDING_APPROVAL,
+                        TransferLifecycleChoices.PROPOSED,
+                    ]
+                )
+            else:
+                qs = qs.filter(lifecycle_status=status_q)
 
         transfers = list(qs[:50])
         return Response(
             {
                 "count": len(transfers),
+                "total_count": status_counts["ALL"],
+                "status_counts": status_counts,
                 "lifecycle_states": [
                     {"value": k, "label": v} for k, v in TransferLifecycleChoices.choices
                 ],

@@ -476,9 +476,12 @@ def build_live_depot_supply_node(
 
     avail_drivers = Driver.objects.filter(
         current_depot=depot,
-        status__in=[DriverStatusChoices.AVAILABLE, DriverStatusChoices.ON_DUTY],
+        status=DriverStatusChoices.AVAILABLE,
     ).count()
-    if total_serviceable_override is not None:
+    if not is_simulation:
+        # An override must never release a bus already serving a route.
+        min_protected = max(min_protected, operating_count)
+    if is_simulation and total_serviceable_override is not None:
         avail_drivers = max(avail_drivers, total_serviceable_override)
 
     return SupplyNode(
@@ -491,8 +494,8 @@ def build_live_depot_supply_node(
         total_serviceable_buses=total_serviceable,
         required_buses=required_buses,
         min_protected_buses=min_protected,
-        available_drivers=max(1, avail_drivers),
-        available_conductors=max(1, avail_drivers),
+        available_drivers=avail_drivers,
+        available_conductors=avail_drivers,
     )
 
 
@@ -557,7 +560,11 @@ def materialize_allocation_plan(
                 b for b in candidate_buses if not (b.cooldown_until and b.cooldown_until > now)
             ]
 
-            requested_qty = int(item["allocated_buses"])
+            requested_qty = max(0, int(item["allocated_buses"]))
+            if not is_simulation:
+                ready_candidates = [b for b in ready_candidates if b.status == BusStatusChoices.AVAILABLE]
+                supply = build_live_depot_supply_node(src_depot)
+                requested_qty = min(requested_qty, supply.releasable_buses)
             selected_buses = ready_candidates[:requested_qty]
             actual_qty = len(selected_buses) if not is_simulation else requested_qty
             if actual_qty <= 0:

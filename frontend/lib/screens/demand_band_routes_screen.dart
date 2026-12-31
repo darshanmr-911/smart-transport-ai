@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -76,10 +78,12 @@ class _DemandBandRoutesViewState extends State<_DemandBandRoutesView> {
         : 'Low-Demand Routes (Surplus Donors)';
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: Text(title),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadRoutes,
           ),

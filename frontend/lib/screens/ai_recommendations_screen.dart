@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -67,10 +69,12 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
     final weather = (_recPayload?['weather'] as Map<String, dynamic>?) ?? {};
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('AI Bus Allocation & Route Recommendations'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadRecommendations,
           ),
@@ -175,7 +179,9 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
                                   children: [
                                     Icon(
                                       Icons.swap_horiz_rounded,
@@ -185,7 +191,7 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                                       size: 26,
                                     ),
                                     const SizedBox(width: 8),
-                                    Expanded(
+                                    SizedBox(
                                       child: Text(
                                         'Transfer ${t['buses_to_transfer']} Spare Buses: ${t['from_depot']} → ${t['to_depot']}',
                                         style: TextStyle(
@@ -242,7 +248,9 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
                                   children: [
                                     CircleAvatar(
                                       radius: 14,
@@ -257,7 +265,7 @@ class _AiRecommendationsScreenState extends State<AiRecommendationsScreen> {
                                       ),
                                     ),
                                     const SizedBox(width: 10),
-                                    Expanded(
+                                    SizedBox(
                                       child: Text(
                                         '${r['route']} (${r['depot']} • #${r['scch_no']})',
                                         style: const TextStyle(

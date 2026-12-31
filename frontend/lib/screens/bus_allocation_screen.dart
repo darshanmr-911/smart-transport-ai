@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -92,11 +94,11 @@ class _BusAllocationScreenState extends State<BusAllocationScreen> {
     final benchmark = _lastRunResult?['benchmark'] as Map<String, dynamic>?;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Dynamic Bus Allocation Engine (OR-Tools)'),
         actions: [
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+          BarAction(
             onPressed: () {
               Navigator.of(context).push(
                 SmoothSlideFadeRoute<void>(
@@ -107,8 +109,7 @@ class _BusAllocationScreenState extends State<BusAllocationScreen> {
             icon: const Icon(Icons.fact_check_outlined, size: 18),
             label: const Text('Approvals'),
           ),
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+          BarAction(
             onPressed: () {
               Navigator.of(context).push(
                 SmoothSlideFadeRoute<void>(
@@ -120,6 +121,7 @@ class _BusAllocationScreenState extends State<BusAllocationScreen> {
             label: const Text('Headways'),
           ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadData,
           ),
@@ -160,34 +162,20 @@ class _BusAllocationScreenState extends State<BusAllocationScreen> {
                                   style: TextStyle(fontSize: 12.5),
                                 ),
                                 const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 12,
-                                  runSpacing: 12,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                FormColumns(
                                   children: [
                                     if (_events.isNotEmpty)
-                                      SizedBox(
-                                        width: 340,
-                                        child: DropdownButtonFormField<int>(
-                                          initialValue: _selectedEventId,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Target Event / Surge',
-                                            isDense: true,
-                                          ),
-                                          items: _events.map((raw) {
-                                            final ev =
-                                                raw as Map<String, dynamic>;
-                                            return DropdownMenuItem<int>(
-                                              value: (ev['id'] as num).toInt(),
-                                              child: Text(
-                                                '${ev['name']} (${ev['current_crowd_estimate']} pax)',
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            );
-                                          }).toList(),
-                                          onChanged: (v) => setState(
-                                            () => _selectedEventId = v,
-                                          ),
+                                      ChoiceField<int>(
+                                        label: 'Target Event / Surge',
+                                        search: true,
+                                        value: _selectedEventId,
+                                        options: {
+                                          for (final e in _events)
+                                            (e['id'] as num).toInt():
+                                                "${e['name']} · ${e['current_crowd_estimate']} pax${e['location_name'] == null ? '' : ' · ${e['location_name']}'}",
+                                        },
+                                        onChanged: (id) => setState(
+                                          () => _selectedEventId = id,
                                         ),
                                       ),
                                     FilledButton.icon(
@@ -254,9 +242,11 @@ class _BusAllocationScreenState extends State<BusAllocationScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Row(
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 6,
                                         children: [
-                                          Expanded(
+                                          SizedBox(
                                             child: Text(
                                               '${s['depot_name']}',
                                               style: const TextStyle(
@@ -311,9 +301,11 @@ class _BusAllocationScreenState extends State<BusAllocationScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Row(
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
                                       children: [
-                                        Expanded(
+                                        SizedBox(
                                           child: Text(
                                             '${r['source_depot_name']} -> ${r['destination_label']} (${r['recommended_buses_count']} Buses)',
                                             style: const TextStyle(
@@ -326,7 +318,7 @@ class _BusAllocationScreenState extends State<BusAllocationScreen> {
                                           label: '${r['priority']}',
                                           compact: true,
                                         ),
-                                        const SizedBox(width: 6),
+
                                         StatusBadge(
                                           label: '${r['status']}',
                                           compact: true,

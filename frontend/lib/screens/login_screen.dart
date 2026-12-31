@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -171,14 +173,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final accounts = _demoAccounts.isNotEmpty ? _demoAccounts : _fallbackRoles;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          children: [
-            AppLogo(size: 32, borderWidth: 1),
-            SizedBox(width: 10),
-            Text('Smart Transport AI — Operations Sign In'),
-          ],
-        ),
+      appBar: adaptiveBar(
+        context,
+        title: const Text('Smart Transport AI — Operations Sign In'),
         actions: [
           if (widget.onToggleTheme != null)
             IconButton(

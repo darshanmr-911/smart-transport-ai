@@ -12,6 +12,41 @@ import 'package:smart_transport_ai/screens/simulation_dashboard_screen.dart';
 import 'package:smart_transport_ai/screens/transfer_approval_screen.dart';
 
 void main() {
+  testWidgets('Dashboard stays at the last modules after scrolling down', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 650);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const SmartTransportApp(
+        autoFetchOnInit: false,
+        requireAuth: false,
+        splashDuration: Duration.zero,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final page = find.byType(SingleChildScrollView).first;
+    final position = Scrollable.of(
+      tester.element(find.text('AI Transit Intelligence Modules')),
+    ).position;
+    expect(position.maxScrollExtent, greaterThan(0));
+    for (var i = 0; i < 12 && position.extentAfter > 1; i++) {
+      final previous = position.pixels;
+      await tester.timedDrag(
+        page,
+        const Offset(0, -300),
+        const Duration(milliseconds: 750),
+      );
+      await tester.pumpAndSettle();
+      expect(position.pixels, greaterThan(previous));
+    }
+    expect(position.extentAfter, lessThan(1));
+    expect(find.text('Dataset Import').hitTestable(), findsOneWidget);
+  });
+
   testWidgets(
     'JWT Login screen renders role quick-select chips and validates credentials',
     (WidgetTester tester) async {
@@ -47,7 +82,7 @@ void main() {
   );
 
   testWidgets(
-    'Overview Dashboard exposes all 24 classic + v2 dynamic fleet modules and navigation drawer',
+    'Overview Dashboard exposes all 25 classic + v2 dynamic fleet modules and navigation drawer',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 2400);
       tester.view.devicePixelRatio = 1.0;
@@ -85,6 +120,13 @@ void main() {
       expect(find.text('Allocation History'), findsOneWidget);
       expect(find.text('Dataset Import'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
+
+      expect(find.text('Upcoming Events'), findsOneWidget);
+      await tester.tap(find.text('Upcoming Events'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Refresh events'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       // Open navigation drawer
       final ScaffoldState scaffold = tester.firstState(find.byType(Scaffold));
@@ -127,10 +169,10 @@ void main() {
       await tester.pumpWidget(wrap(const TransferApprovalScreen(), dark: true));
       await tester.pump(const Duration(milliseconds: 100));
       expect(
-        find.text('Manager Approval & Transfer Lifecycle'),
+        find.text('Manager Approval & Transfer Tracking'),
         findsOneWidget,
       );
-      expect(find.text('PENDING APPROVAL'), findsOneWidget);
+      expect(find.textContaining('Pending Approval'), findsWidgets);
 
       // Notification Center screen
       await tester.pumpWidget(wrap(const NotificationCenterScreen()));

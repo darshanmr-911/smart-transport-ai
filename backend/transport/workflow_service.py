@@ -673,6 +673,40 @@ def advance_transfer_execution(
 
 
 def serialize_transfer(t: BusTransfer) -> dict[str, Any]:
+    approved_states = (
+        TransferLifecycleChoices.APPROVED,
+        TransferLifecycleChoices.DISPATCHED,
+        TransferLifecycleChoices.IN_TRANSIT,
+        TransferLifecycleChoices.ARRIVED,
+        TransferLifecycleChoices.ACTIVE,
+        TransferLifecycleChoices.REALLOCATION_REQUESTED,
+        TransferLifecycleChoices.RETURNED,
+        TransferLifecycleChoices.REALLOCATED,
+    )
+    buses_requested = (
+        t.recommendation.recommended_buses_count
+        if (t.recommendation_id and t.recommendation and t.recommendation.recommended_buses_count)
+        else t.buses_count
+    )
+    buses_approved = (
+        t.buses_count
+        if (t.is_fully_approved or t.lifecycle_status in approved_states)
+        else 0
+    )
+    reason_text = t.reason or ""
+    if t.is_simulation:
+        provenance = "SIMULATED_DATA"
+        provenance_label = "Simulated Scenario"
+    elif "[AI-Estimated" in reason_text or "Scenario" in reason_text:
+        provenance = "ESTIMATED_DATA"
+        provenance_label = "Estimated Event Scenario (Synthetic-Trained)"
+    elif "[Confirmed Event" in reason_text:
+        provenance = "AI_PREDICTION"
+        provenance_label = "Confirmed Event Forecast (Synthetic-Trained)"
+    else:
+        provenance = "SOURCE_DERIVED"
+        provenance_label = "Operational Optimization"
+
     return {
         "id": t.id,
         "transfer_code": t.transfer_code,
@@ -692,7 +726,13 @@ def serialize_transfer(t: BusTransfer) -> dict[str, Any]:
         "predicted_demand": t.predicted_demand,
         "existing_buses_snapshot": t.existing_buses_snapshot,
         "required_buses_snapshot": t.required_buses_snapshot,
+        "capacity_shortage_buses": max(0, t.required_buses_snapshot - t.existing_buses_snapshot),
+        "capacity_shortage_pax": max(0, t.predicted_demand - t.existing_buses_snapshot * 50),
         "buses_count": t.buses_count,
+        "buses_requested": buses_requested,
+        "buses_approved": buses_approved,
+        "provenance": provenance,
+        "provenance_label": provenance_label,
         "assigned_bus_numbers": [b.registration_number for b in t.assigned_buses.all()],
         "assigned_driver_name": t.assigned_driver.full_name if t.assigned_driver else None,
         "lifecycle_status": t.lifecycle_status,

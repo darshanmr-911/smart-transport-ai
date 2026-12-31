@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -123,11 +125,11 @@ class _CrowdMonitoringScreenState extends State<CrowdMonitoringScreen> {
         (_crowdPayload?['observations'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: adaptiveBar(
+        context,
         title: const Text('Crowd Monitoring & Live Surge Detection'),
         actions: [
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
+          BarAction(
             onPressed: () {
               Navigator.of(context).push(
                 SmoothSlideFadeRoute<void>(page: const LiveOccupancyScreen()),
@@ -137,6 +139,7 @@ class _CrowdMonitoringScreenState extends State<CrowdMonitoringScreen> {
             label: const Text('50-Seat Telemetry'),
           ),
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadData,
           ),
@@ -171,35 +174,36 @@ class _CrowdMonitoringScreenState extends State<CrowdMonitoringScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'Crowd Telemetry Sources (Verified vs Optional Connectors)',
+                                  'Crowd reporting sources',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 15,
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: sources.map((raw) {
-                                    final s = raw as Map<String, dynamic>;
-                                    final isLive = s['live'] == true;
-                                    return Chip(
-                                      avatar: Icon(
-                                        isLive
-                                            ? Icons.check_circle_rounded
-                                            : Icons.link_off_rounded,
-                                        size: 16,
-                                        color: isLive
-                                            ? const Color(0xFF2E7D32)
-                                            : Colors.grey,
+                                for (final source in sources)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4,
+                                    ),
+                                    child: Text(connectionLabel(source)),
+                                  ),
+                                ExpansionTile(
+                                  tilePadding: EdgeInsets.zero,
+                                  title: const Text('Connection diagnostics'),
+                                  children: [
+                                    for (final source in sources)
+                                      ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: SelectableText(
+                                          "${source['source']} · ${source['status']}",
+                                        ),
+                                        subtitle: Text(
+                                          source['disclosure'] ??
+                                              "Live flag: ${source['live']}",
+                                        ),
                                       ),
-                                      label: Text(
-                                        '${s['source']}: ${s['status']}',
-                                        style: const TextStyle(fontSize: 11.5),
-                                      ),
-                                    );
-                                  }).toList(),
+                                  ],
                                 ),
                               ],
                             ),
@@ -221,71 +225,44 @@ class _CrowdMonitoringScreenState extends State<CrowdMonitoringScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 12),
-                                  Wrap(
-                                    spacing: 12,
-                                    runSpacing: 12,
+                                  FormColumns(
                                     children: [
                                       if (_depots.isNotEmpty)
-                                        SizedBox(
-                                          width: 210,
-                                          child: DropdownButtonFormField<int>(
-                                            initialValue: _selectedDepotId,
-                                            decoration: const InputDecoration(
-                                              labelText: 'Depot / Hub',
-                                              isDense: true,
-                                            ),
-                                            items: _depots.map((raw) {
-                                              final d =
-                                                  raw as Map<String, dynamic>;
-                                              return DropdownMenuItem<int>(
-                                                value: (d['id'] as num).toInt(),
-                                                child: Text('${d['name']}'),
-                                              );
-                                            }).toList(),
-                                            onChanged: (v) => setState(
-                                              () => _selectedDepotId = v,
-                                            ),
-                                          ),
-                                        ),
-                                      SizedBox(
-                                        width: 220,
-                                        child: DropdownButtonFormField<String>(
-                                          initialValue: _selectedSource,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Information Source',
-                                            isDense: true,
-                                          ),
-                                          items:
-                                              const [
-                                                    'MANUAL_MANAGER',
-                                                    'SIMULATED_REALTIME',
-                                                    'TICKETING',
-                                                    'EVENT_SCHEDULE',
-                                                  ]
-                                                  .map(
-                                                    (s) => DropdownMenuItem(
-                                                      value: s,
-                                                      child: Text(s),
-                                                    ),
-                                                  )
-                                                  .toList(),
-                                          onChanged: (v) {
-                                            if (v != null) {
-                                              setState(
-                                                () => _selectedSource = v,
-                                              );
-                                            }
+                                        ChoiceField<int>(
+                                          label: 'Depot / Hub',
+                                          value: _selectedDepotId,
+                                          options: {
+                                            for (final d in _depots)
+                                              (d['id'] as num).toInt():
+                                                  d['name'].toString(),
                                           },
-                                        ),
-                                      ),
-                                      SizedBox(
-                                        width: 250,
-                                        child: TextField(
-                                          controller: _locationCtrl,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Location / Corridor',
-                                            isDense: true,
+                                          onChanged: (v) => setState(
+                                            () => _selectedDepotId = v,
                                           ),
+                                        ),
+                                      ChoiceField<String>(
+                                        label: 'Information Source',
+                                        value: _selectedSource,
+                                        options: {
+                                          for (final code in const [
+                                            'MANUAL_MANAGER',
+                                            'SIMULATED_REALTIME',
+                                            'TICKETING',
+                                            'EVENT_SCHEDULE',
+                                          ])
+                                            code: displayLabel(code),
+                                        },
+                                        onChanged: (v) {
+                                          if (v != null) {
+                                            setState(() => _selectedSource = v);
+                                          }
+                                        },
+                                      ),
+                                      TextField(
+                                        controller: _locationCtrl,
+                                        maxLines: null,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Location / Corridor',
                                         ),
                                       ),
                                     ],
@@ -307,7 +284,11 @@ class _CrowdMonitoringScreenState extends State<CrowdMonitoringScreen> {
                                     onChanged: (v) =>
                                         setState(() => _dynamicCrowdSlider = v),
                                   ),
-                                  Row(
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 10,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
                                       const Text('On-Site Buses: '),
                                       IconButton(
@@ -334,14 +315,16 @@ class _CrowdMonitoringScreenState extends State<CrowdMonitoringScreen> {
                                           Icons.add_circle_outline,
                                         ),
                                       ),
-                                      const Spacer(),
+
                                       FilledButton.icon(
                                         onPressed: _isSubmitting
                                             ? null
                                             : _submitCrowdReport,
                                         icon: const Icon(Icons.bolt_rounded),
                                         label: Text(
-                                          _isSubmitting ? 'Recalculating...' : 'Submit Crowd & Recalculate Fleet',
+                                          _isSubmitting
+                                              ? 'Recalculating...'
+                                              : 'Submit Crowd',
                                         ),
                                       ),
                                     ],
@@ -392,7 +375,7 @@ class _CrowdMonitoringScreenState extends State<CrowdMonitoringScreen> {
                                   ),
                                 ),
                                 subtitle: Text(
-                                  'Source: ${o['source']} · Occupancy Load: ${o['bus_occupancy_pct']}% · '
+                                  'Source: ${displayLabel(o['source'].toString())} · Occupancy Load: ${o['bus_occupancy_pct']}% · '
                                   'Waiting: ${o['estimated_waiting_passengers']} pax · By: ${o['reported_by']}',
                                 ),
                                 trailing: StatusBadge(
@@ -498,4 +481,17 @@ class _DriverPortalCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String connectionLabel(Map source) {
+  final code = source['source'].toString();
+  final status = source['status'].toString();
+  if (code == 'SIMULATED_REALTIME' && status == 'ACTIVE_SIMULATION_MODE') {
+    return 'Simulation Mode Active';
+  }
+  if (code.endsWith('_OPTIONAL')) {
+    final connected = source['live'] == true && status == 'CONNECTED';
+    return "${code.split('_').first} ${connected ? 'Connected' : 'Not Connected'}";
+  }
+  return "${displayLabel(code)} · ${status == 'ACTIVE' ? 'Available for reporting' : displayLabel(status)}";
 }

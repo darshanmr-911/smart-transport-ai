@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/app_theme.dart';
 import '../../providers/transport_provider.dart';
 
 class FilterHeaderBar extends StatelessWidget {
@@ -53,7 +54,9 @@ class FilterHeaderBar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 6,
             children: [
               Icon(
                 Icons.apartment_rounded,
@@ -61,16 +64,19 @@ class FilterHeaderBar extends StatelessWidget {
                 color: theme.colorScheme.primary,
               ),
               const SizedBox(width: 6),
-              Text(
-                'Depot Scope',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: theme.colorScheme.onSurface,
+              SizedBox(
+                child: Text(
+                  'Depot Scope',
+
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
               ),
-              const Spacer(),
-              if (showPeriod)
+              if (showPeriod) ...[
+                const SizedBox(width: 8),
                 _PeriodDropdowns(
                   year: provider.selectedYear,
                   month: provider.selectedMonth,
@@ -79,6 +85,7 @@ class FilterHeaderBar extends StatelessWidget {
                     onFilterChanged?.call();
                   },
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -90,33 +97,26 @@ class FilterHeaderBar extends StatelessWidget {
               return ChoiceChip(
                 label: Text(
                   depotLabel,
-                  style: TextStyle(
-                    color: isSelected
-                        ? theme.colorScheme.onPrimary
-                        : theme.brightness == Brightness.dark
-                        ? const Color(0xFFF1F5F9)
-                        : const Color(0xFF1E293B),
-                    fontWeight: FontWeight.w700,
+                  style: AppTheme.chipLabelStyle(
+                    theme,
+                    selected: isSelected,
+                    fontSize: 13,
                   ),
                 ),
                 selected: isSelected,
                 showCheckmark: false,
-                selectedColor: theme.colorScheme.primary,
-                backgroundColor: theme.brightness == Brightness.dark
-                    ? const Color(0xFF29313A)
-                    : const Color(0xFFF1F5F9),
-                side: BorderSide(
-                  color: theme.brightness == Brightness.dark
-                      ? const Color(0xFF45515E)
-                      : const Color(0xFFD5DDE5),
+                color: WidgetStatePropertyAll(
+                  AppTheme.chipBackground(theme, selected: isSelected),
                 ),
-                labelStyle: TextStyle(
-                  color: isSelected
-                      ? theme.colorScheme.onPrimary
-                      : theme.brightness == Brightness.dark
-                      ? const Color(0xFFE2E8F0)
-                      : const Color(0xFF1E293B),
-                  fontWeight: FontWeight.w600,
+                selectedColor: AppTheme.chipBackground(theme, selected: true),
+                backgroundColor: AppTheme.chipBackground(
+                  theme,
+                  selected: false,
+                ),
+                side: AppTheme.chipBorder(theme, selected: isSelected),
+                labelStyle: AppTheme.chipLabelStyle(
+                  theme,
+                  selected: isSelected,
                   fontSize: 13,
                 ),
                 onSelected: (_) {
@@ -136,12 +136,16 @@ class FilterHeaderBar extends StatelessWidget {
                   color: theme.colorScheme.secondary,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  'Weather Demand Adjustment',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onSurface,
+                Expanded(
+                  child: Text(
+                    'Weather Demand Adjustment',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurface,
+                    ),
                   ),
                 ),
               ],
@@ -157,39 +161,27 @@ class FilterHeaderBar extends StatelessWidget {
                     weatherIcon(w),
                     size: 15,
                     color: isSelected
-                        ? theme.colorScheme.onPrimary
+                        ? AppTheme.chipForeground(theme, selected: true)
                         : theme.colorScheme.onSurfaceVariant,
                   ),
                   label: Text(
                     w,
-                    style: TextStyle(
-                      color: isSelected
-                          ? theme.colorScheme.onPrimary
-                          : theme.brightness == Brightness.dark
-                          ? const Color(0xFFF1F5F9)
-                          : const Color(0xFF1E293B),
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: AppTheme.chipLabelStyle(theme, selected: isSelected),
                   ),
                   selected: isSelected,
                   showCheckmark: false,
-                  selectedColor: theme.colorScheme.primary,
-                  backgroundColor: theme.brightness == Brightness.dark
-                      ? const Color(0xFF29313A)
-                      : const Color(0xFFF1F5F9),
-                  side: BorderSide(
-                    color: theme.brightness == Brightness.dark
-                        ? const Color(0xFF45515E)
-                        : const Color(0xFFD5DDE5),
+                  color: WidgetStatePropertyAll(
+                    AppTheme.chipBackground(theme, selected: isSelected),
                   ),
-                  labelStyle: TextStyle(
-                    color: isSelected
-                        ? theme.colorScheme.onPrimary
-                        : theme.brightness == Brightness.dark
-                        ? const Color(0xFFE2E8F0)
-                        : const Color(0xFF1E293B),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12.5,
+                  selectedColor: AppTheme.chipBackground(theme, selected: true),
+                  backgroundColor: AppTheme.chipBackground(
+                    theme,
+                    selected: false,
+                  ),
+                  side: AppTheme.chipBorder(theme, selected: isSelected),
+                  labelStyle: AppTheme.chipLabelStyle(
+                    theme,
+                    selected: isSelected,
                   ),
                   onSelected: (_) {
                     provider.setWeather(w);
@@ -234,8 +226,8 @@ class _PeriodDropdowns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      runSpacing: 6,
       children: [
         DropdownButton<int>(
           value: month,
@@ -264,19 +256,21 @@ class _PeriodDropdowns extends StatelessWidget {
           value: year,
           isDense: true,
           underline: const SizedBox.shrink(),
-          items: const [2025, 2026].map((y) {
-            return DropdownMenuItem<int>(
-              value: y,
-              child: Text(
-                '$y',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            );
-          }).toList(),
+          items: List.generate(DateTime.now().year + 11 - 2025, (i) => 2025 + i)
+              .map((y) {
+                return DropdownMenuItem<int>(
+                  value: y,
+                  child: Text(
+                    '$y',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                );
+              })
+              .toList(),
           onChanged: (val) {
             if (val != null) onChanged(val, month);
           },

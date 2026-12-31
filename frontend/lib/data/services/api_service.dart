@@ -189,6 +189,24 @@ class ApiService {
     throw ApiException(response.statusCode, _extractError(response, endpoint));
   }
 
+  Future<Map<String, dynamic>> deleteJson(
+    String endpoint, [
+    Map<String, String>? params,
+  ]) async {
+    final uri = _buildUri(endpoint, params);
+    final response = await _send(
+      endpoint,
+      () => http
+          .delete(uri, headers: _headers())
+          .timeout(const Duration(seconds: 25)),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.body.trim().isEmpty) return <String, dynamic>{};
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw ApiException(response.statusCode, _extractError(response, endpoint));
+  }
+
   // ===========================================================================
   // Authentication & RBAC Endpoints
   // ===========================================================================
@@ -404,6 +422,62 @@ class ApiService {
   Future<Map<String, dynamic>> fetchDatasetProvenance() =>
       getJson('/datasets/provenance/');
 
+  Future<Map<String, dynamic>> uploadDataset(
+    String name,
+    Uint8List bytes, {
+    required bool daily,
+    bool dryRun = true,
+    String sheet = '',
+  }) async {
+    final endpoint = daily ? '/daily/' : '/datasets/import/';
+    final response = await _send(endpoint, () async {
+      final request = http.MultipartRequest('POST', _buildUri(endpoint))
+        ..headers.addAll(_headers())
+        ..fields.addAll(
+          daily
+              ? {'action': 'upload'}
+              : {'dry_run': dryRun.toString(), 'sheet_name': sheet},
+        )
+        ..files.add(
+          http.MultipartFile.fromBytes('file', bytes, filename: name),
+        );
+      return http.Response.fromStream(
+        await request.send().timeout(const Duration(minutes: 2)),
+      );
+    });
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        response.statusCode,
+        _extractError(response, endpoint),
+      );
+    }
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  Future<Uint8List> dailyReport(
+    String kind,
+    String format, [
+    Map<String, String> filters = const {},
+  ]) async {
+    const endpoint = '/daily/';
+    final response = await _send(
+      endpoint,
+      () => http
+          .get(
+            _buildUri(endpoint, {...filters, 'report': kind, 'export': format}),
+            headers: _headers(),
+          )
+          .timeout(const Duration(seconds: 30)),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(
+        response.statusCode,
+        _extractError(response, endpoint),
+      );
+    }
+    return response.bodyBytes;
+  }
+
   Future<Map<String, dynamic>> fetchDatasetImportLogs() =>
       getJson('/datasets/import/');
 
@@ -560,4 +634,115 @@ class ApiService {
   Future<Map<String, dynamic>> updateSystemSettings(
     Map<String, dynamic> payload,
   ) => patchJson('/v2/settings/', payload);
+
+  // ===========================================================================
+  // 2027 Event-Based Real-Time Intelligence Endpoints
+  // ===========================================================================
+
+  Future<Map<String, dynamic>> fetchEventIntelligenceCalendar([
+    Map<String, String>? params,
+  ]) => getJson('/v2/event-intelligence/calendar/', params);
+
+  Future<Map<String, dynamic>> refreshEventIntelligenceFeed() =>
+      postJson('/v2/event-intelligence/refresh/', {});
+
+  Future<Map<String, dynamic>> createManualCalendarEvent(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/event-intelligence/manual-events/', payload);
+
+  Future<Map<String, dynamic>> updateManualCalendarEvent(
+    int eventId,
+    Map<String, dynamic> payload,
+  ) => patchJson('/v2/event-intelligence/manual-events/$eventId/', payload);
+
+  Future<Map<String, dynamic>> deleteManualCalendarEvent(
+    int eventId, {
+    bool confirm = true,
+  }) => deleteJson('/v2/event-intelligence/manual-events/$eventId/', {
+    'confirm': confirm ? 'true' : 'false',
+  });
+
+  Future<Map<String, dynamic>> fetchEventAnalysis(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/event-intelligence/analysis/', payload);
+
+  Future<Map<String, dynamic>> fetchAnnualCalendarImports() =>
+      getJson('/v2/event-intelligence/import-calendar/');
+
+  Future<Map<String, dynamic>> uploadAnnualCalendarWorkbook(
+    String name,
+    Uint8List bytes, {
+    int targetYear = 2027,
+  }) async {
+    const endpoint = '/v2/event-intelligence/import-calendar/';
+    final response = await _send(endpoint, () async {
+      final request = http.MultipartRequest('POST', _buildUri(endpoint))
+        ..headers.addAll(_headers())
+        ..fields['target_year'] = '$targetYear'
+        ..files.add(
+          http.MultipartFile.fromBytes('file', bytes, filename: name),
+        );
+      return http.Response.fromStream(
+        await request.send().timeout(const Duration(minutes: 2)),
+      );
+    });
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        response.statusCode,
+        _extractError(response, endpoint),
+      );
+    }
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateCanonicalCalendarEvent(
+    int eventId,
+    Map<String, dynamic> payload,
+  ) => patchJson('/v2/event-intelligence/canonical-events/$eventId/', payload);
+
+  Future<Map<String, dynamic>> proposeEventTransfer(
+    Map<String, dynamic> payload,
+  ) => postJson('/v2/event-intelligence/propose-transfer/', payload);
+
+  Future<Uint8List> downloadEventAnalysisReport({
+    String? series,
+    int? canonicalEventId,
+    int? manualEventId,
+    required String depot,
+    required String format,
+    String? startDate,
+    String? endDate,
+    int minutes = 840,
+    int duration = 90,
+    int turnaround = 10,
+    int lead = 60,
+  }) async {
+    const endpoint = '/v2/event-intelligence/analysis/';
+    final params = <String, String>{
+      if (series != null && series.isNotEmpty) 'series': series,
+      if (canonicalEventId != null) 'canonical_event_id': '$canonicalEventId',
+      if (manualEventId != null) 'manual_event_id': '$manualEventId',
+      'depot': depot,
+      if (startDate != null && startDate.isNotEmpty) 'start_date': startDate,
+      if (endDate != null && endDate.isNotEmpty) 'end_date': endDate,
+      'minutes': '$minutes',
+      'duration': '$duration',
+      'turnaround': '$turnaround',
+      'lead': '$lead',
+      'export': format,
+    };
+    final response = await _send(
+      endpoint,
+      () => http
+          .get(_buildUri(endpoint, params), headers: _headers())
+          .timeout(const Duration(seconds: 30)),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(
+        response.statusCode,
+        _extractError(response, endpoint),
+      );
+    }
+    return response.bodyBytes;
+  }
 }

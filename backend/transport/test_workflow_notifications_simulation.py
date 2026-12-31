@@ -380,3 +380,86 @@ class WorkflowNotificationsAndSimulationTests(TestCase):
                                         format="json", **headers)
             self.assertEqual(decision.status_code, 200, decision.content)
             self.assertEqual(decision.json()["transfer"]["lifecycle_status"], "APPROVED")
+
+    def test_transfer_list_status_counts_enriched_fields_and_invalid_transition_guard(self):
+        headers = self._auth("superadmin")
+
+        # Empty state returns real zero DB counts
+        empty_res = self.client.get("/api/v2/transfers/", **headers)
+        self.assertEqual(empty_res.status_code, 200)
+        empty_body = empty_res.json()
+        self.assertEqual(empty_body["total_count"], 0)
+        self.assertEqual(empty_body["status_counts"]["ALL"], 0)
+        self.assertEqual(empty_body["status_counts"]["PENDING_APPROVAL"], 0)
+        self.assertEqual(empty_body["transfers"], [])
+
+        # Generate real proposals via optimization
+        mys = Depot.objects.get(code="MYS")
+        opt = self.client.post(
+            "/api/v2/allocations/optimize/",
+            {
+                "demands": [
+                    {
+                        "depot_id": mys.pk,
+                        "destination_label": "Mysuru Dasara Terminal",
+                        "predicted_passengers": 2750,
+                        "existing_buses": 40,
+                        "bus_capacity": 50,
+                        "trips_per_bus": 1,
+                    }
+                ],
+                "materialize": True,
+            },
+            format="json",
+            **headers,
+        )
+        self.assertEqual(opt.status_code, 200, opt.content)
+        created = opt.json()["created_transfers"]
+        self.assertGreaterEqual(len(created), 1)
+        first_id = created[0]["id"]
+
+        # Invalid transition: DISPATCH before manager approval must fail with 400
+        invalid_dispatch = self.client.post(
+            f"/api/v2/transfers/{first_id}/action/",
+            {"action": "DISPATCH"},
+            format="json",
+            **headers,
+        )
+        self.assertEqual(invalid_dispatch.status_code, 400, invalid_dispatch.content)
+
+        # Populated list includes enriched card fields and accurate status counts
+        listed = self.client.get("/api/v2/transfers/", **headers).json()
+        self.assertEqual(listed["total_count"], len(created))
+        self.assertEqual(listed["status_counts"]["PENDING_APPROVAL"], len(created))
+        card = next(t for t in listed["transfers"] if t["id"] == first_id)
+        for field in (
+            "buses_requested",
+            "buses_approved",
+            "capacity_shortage_buses",
+            "capacity_shortage_pax",
+            "provenance",
+            "provenance_label",
+            "approvals",
+            "distance_km",
+            "estimated_cost_inr",
+            "created_at",
+        ):
+            self.assertIn(field, card)
+        self.assertEqual(card["buses_approved"], 0)
+        self.assertGreater(card["buses_requested"], 0)
+
+        # Approve one transfer and verify filtered view preserves unfiltered status_counts
+        appr = self.client.post(
+            f"/api/v2/transfers/{first_id}/action/",
+            {"action": "APPROVE", "approve_all_stages": True},
+            format="json",
+            **headers,
+        )
+        self.assertEqual(appr.status_code, 200, appr.content)
+        self.assertEqual(appr.json()["transfer"]["buses_approved"], card["buses_count"])
+
+        filtered = self.client.get("/api/v2/transfers/?status=APPROVED", **headers).json()
+        self.assertEqual(filtered["count"], 1)
+        self.assertEqual(filtered["total_count"], len(created))
+        self.assertEqual(filtered["status_counts"]["APPROVED"], 1)
+        self.assertEqual(filtered["status_counts"]["PENDING_APPROVAL"], len(created) - 1)

@@ -1,3 +1,5 @@
+import '../core/widgets/responsive.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -102,10 +104,12 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
     final buses = (_occupancyData?['buses'] as List<dynamic>?) ?? [];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Live Crowd & Occupancy Monitor'),
+      appBar: adaptiveBar(
+        context,
+        title: const Text('Simulated bus occupancy'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadOccupancy,
           ),
@@ -115,7 +119,7 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1080),
-            child: Column(
+            child: ListView(
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
@@ -127,31 +131,25 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                         onFilterChanged: _loadOccupancy,
                       ),
                       const SizedBox(height: 10),
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
                         children: [
-                          Expanded(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: _statuses.map((st) {
-                                  final selected = _selectedStatus == st;
-                                  return Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: ChoiceChip(
-                                      label: Text(st),
-                                      selected: selected,
-                                      showCheckmark: false,
-                                      onSelected: (_) {
-                                        setState(() => _selectedStatus = st);
-                                        _loadOccupancy();
-                                      },
-                                    ),
-                                  );
-                                }).toList(),
+                          ..._statuses.map((st) {
+                            final selected = _selectedStatus == st;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(st),
+                                selected: selected,
+                                showCheckmark: false,
+                                onSelected: (_) {
+                                  setState(() => _selectedStatus = st);
+                                  _loadOccupancy();
+                                },
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
+                            );
+                          }),
                           FilledButton.icon(
                             onPressed: _isSimulating ? null : _simulateCrowd,
                             icon: Icon(
@@ -163,7 +161,7 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                             label: Text(
                               _isSimulating
                                   ? 'Simulating...'
-                                  : 'Simulate Live Crowd',
+                                  : 'Simulate crowd',
                             ),
                           ),
                         ],
@@ -208,10 +206,11 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                     ],
                   ),
                 ),
-                Expanded(
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: _isLoading && _occupancyData == null
                       ? const BusLoadingWidget(
-                          message: 'Streaming live bus crowd telemetry...',
+                          message: 'Loading simulated occupancy…',
                         )
                       : _error != null && _occupancyData == null
                       ? Center(child: Text('Error: $_error'))
@@ -222,6 +221,9 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                           ),
                         )
                       : ListView.builder(
+                          shrinkWrap: true,
+                          primary: false,
+                          physics: const NeverScrollableScrollPhysics(),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 6,
@@ -229,7 +231,7 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
                           itemCount: buses.length,
                           itemBuilder: (context, idx) {
                             final bus = buses[idx] as Map<String, dynamic>;
-                            return _LiveBusOccupancyCard(bus: bus);
+                            return LiveBusOccupancyCard(bus: bus);
                           },
                         ),
                 ),
@@ -242,20 +244,20 @@ class _LiveOccupancyScreenState extends State<LiveOccupancyScreen> {
   }
 }
 
-class _LiveBusOccupancyCard extends StatelessWidget {
-  const _LiveBusOccupancyCard({required this.bus});
+class LiveBusOccupancyCard extends StatelessWidget {
+  const LiveBusOccupancyCard({super.key, required this.bus});
 
   final Map<String, dynamic> bus;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cap = (bus['capacity'] as num?)?.toInt() ?? 50;
+    final cap = (bus['capacity'] as num?)?.toInt() ?? 0;
     final pax = (bus['current_passengers'] as num?)?.toInt() ?? 0;
     final status = (bus['status'] as String?) ?? 'Normal';
-    final occPct = (bus['occupancy_percentage'] as num?)?.toDouble() ?? 0.0;
+    final occPct = cap > 0 ? 100 * pax / cap : null;
     final barColor = AppTheme.badgeColor(status);
-    final progress = (pax / cap).clamp(0.0, 1.0);
+    final progress = ((occPct ?? 0) / 100).clamp(0.0, 1.0);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -264,14 +266,17 @@ class _LiveBusOccupancyCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Icon(
                   Icons.directions_bus_filled_rounded,
-                  color: barColor,
+                  color: AppTheme.accentText(theme, barColor),
                   size: 22,
                 ),
-                const SizedBox(width: 8),
+
                 Text(
                   '${bus['bus_number']}',
                   style: const TextStyle(
@@ -279,7 +284,7 @@ class _LiveBusOccupancyCard extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(width: 8),
+
                 Text(
                   '(${bus['depot']} • #${bus['scch_no']})',
                   style: TextStyle(
@@ -288,7 +293,7 @@ class _LiveBusOccupancyCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const Spacer(),
+
                 StatusBadge(label: status),
               ],
             ),
@@ -312,14 +317,17 @@ class _LiveBusOccupancyCard extends StatelessWidget {
                   return LinearProgressIndicator(
                     value: animatedProgress,
                     minHeight: 9,
-                    backgroundColor: const Color(0xFFE2E8F0),
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation<Color>(barColor),
                   );
                 },
               ),
             ),
             const SizedBox(height: 6),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   'Current Passengers: $pax / $cap Capacity',
@@ -328,13 +336,15 @@ class _LiveBusOccupancyCard extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const Spacer(),
+
                 Text(
-                  '${occPct.toStringAsFixed(1)}% Full',
+                  occPct == null
+                      ? 'Capacity unavailable'
+                      : '${occPct.toStringAsFixed(occPct % 1 == 0 ? 0 : 1)}% Full',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
-                    color: barColor,
+                    color: AppTheme.accentText(theme, barColor),
                   ),
                 ),
               ],
