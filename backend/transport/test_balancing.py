@@ -180,3 +180,18 @@ class BalanceTests(TestCase):
         self.assertEqual(child.balance["plan_id"], plan_id)
         self.assertEqual(child.destination_route, self.routes[0])
         self.assertEqual(len(self.client.get(self.smart).json()["history"]), 2)
+
+    def test_preview_dates_and_approval_controls(self):
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        for url in (self.smart, self.url):
+            self.assertTrue(self.client.get(url, {"date": tomorrow}).json()["preview_only"])
+            self.assertEqual(self.client.post(url, {"date": tomorrow}).status_code, 400)
+        result = self.client.post(self.url).json()
+        self.assertFalse(result["preview_only"])
+        self.assertTrue(result["history"][0]["can_approve"])
+        self.act(BusTransfer.objects.get(), 0, "APPROVE")
+        self.assertFalse(self.client.get(self.url).json()["history"][0]["can_approve"])
+        self.client.force_authenticate(self.users[1])
+        self.assertTrue(self.client.get(self.url).json()["history"][0]["can_approve"])
+        self.client.force_authenticate(User.objects.create(username="admin", is_superuser=True))
+        self.assertFalse(self.client.get(self.url).json()["history"][0]["can_approve"])

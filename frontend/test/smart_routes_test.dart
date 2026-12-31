@@ -6,6 +6,7 @@ import 'package:smart_transport_ai/providers/transport_provider.dart';
 import 'package:smart_transport_ai/screens/bus_reallocation_screen.dart';
 
 class _Routes extends ApiService {
+  bool preview = false;
   int reads = 0;
   Map? submitted;
   final source = {
@@ -49,6 +50,7 @@ class _Routes extends ApiService {
       'history': [],
       'moves': [],
       'can_plan': true,
+      'preview_only': preview,
       'duration': 90,
       'date': '2026-12-31',
       'allocations': [
@@ -110,6 +112,27 @@ void main() {
       await tester.tap(find.text('Request Approval'));
       await tester.pumpAndSettle();
       expect(api.submitted?['plan_id'], 'reviewed');
+      await tester.drag(find.byType(ListView).first, const Offset(0, 1400));
+      await tester.pumpAndSettle();
+      api.preview = true;
+      await tester.tap(find.byTooltip('Refresh'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.textContaining('Preview only.'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        details,
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(find.text('Review full allocation plan'), findsOneWidget);
+      expect(find.text('Request Approval'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });

@@ -244,10 +244,11 @@ class _BalanceState extends State<BusReallocationScreen> {
                 spacing: 8,
                 children: [
                   if (pending) ...[
-                    FilledButton(
-                      onPressed: () => _load(id: id, action: 'APPROVE'),
-                      child: const Text('Approve'),
-                    ),
+                    if (h['can_approve'] == true)
+                      FilledButton(
+                        onPressed: () => _load(id: id, action: 'APPROVE'),
+                        child: const Text('Approve'),
+                      ),
                     TextButton(
                       onPressed: () => _load(id: id, action: 'REJECT'),
                       child: const Text('Reject'),
@@ -305,6 +306,7 @@ class _BalanceState extends State<BusReallocationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canSubmit = data['can_plan'] == true && data['preview_only'] != true;
     final reviewedId = data['plan_id'] as String?;
     final all = (data['routes'] as List? ?? []).cast<Map>();
     final options = all.where((r) => depot == 'All' || r['depot'] == depot);
@@ -475,6 +477,10 @@ class _BalanceState extends State<BusReallocationScreen> {
                     const Text(
                       'Planning estimates, not live counts. Demand uses the higher of observed and predicted passengers. Available buses exclude outbound reservations. Wait is estimated from frequency and load.',
                     ),
+                    if (data['preview_only'] == true)
+                      const Text(
+                        "Preview only. Select today's service date to request approval.",
+                      ),
                     if (widget.smart)
                       SmartRouteDashboard(
                         key: ValueKey('$day-$slot-$depot-$route'),
@@ -484,10 +490,7 @@ class _BalanceState extends State<BusReallocationScreen> {
                         routeCard: rowCard,
                         transfer: transfer,
                         duration: data['duration'],
-                        submit:
-                            data['can_plan'] == true &&
-                                error == null &&
-                                reviewedId != null
+                        submit: canSubmit && error == null && reviewedId != null
                             ? () => _load(submit: true, planId: reviewedId)
                             : null,
                       )
@@ -504,9 +507,7 @@ class _BalanceState extends State<BusReallocationScreen> {
                             '1 bus · ${m["minutes"]} min travel · ₹${m["cost"]} · ${data["duration"]} min deployment',
                           ),
                         ),
-                      if (data['can_plan'] == true &&
-                          moves.isNotEmpty &&
-                          error == null)
+                      if (canSubmit && moves.isNotEmpty && error == null)
                         FilledButton(
                           onPressed: () => _load(submit: true),
                           child: Text(

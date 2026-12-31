@@ -121,6 +121,18 @@ def restore():
     return count
 
 
+def can_approve_next(transfer, role, profile):
+    if transfer.lifecycle_status != "PENDING_APPROVAL":
+        return False
+    if role == "REGIONAL_MANAGER":
+        return transfer.requires_regional_approval and not transfer.regional_approved
+    if role != "DEPOT_MANAGER":
+        return False
+    depot = profile.assigned_depot_id
+    return ((depot == transfer.source_depot_id and not transfer.source_approved)
+            or (depot == transfer.destination_depot_id and not transfer.destination_approved))
+
+
 class BalanceView(APIView):
     smart = False
     permission_classes = [IsManagerOrAdminWriteAuthenticatedRead]
@@ -181,6 +193,7 @@ class BalanceView(APIView):
             for key in ("_route", "_buses", "_minimum"):
                 row.pop(key)
         history = [dict(**tr.balance, id=tr.pk, status=tr.lifecycle_status, reason=tr.reason,
+            can_approve=can_approve_next(tr, role, profile),
             source_id=tr.source_route_id, destination_id=tr.destination_route_id,
             source_ok=tr.source_approved, destination_ok=tr.destination_approved,
             regional=tr.requires_regional_approval, regional_ok=tr.regional_approved,
@@ -191,7 +204,8 @@ class BalanceView(APIView):
                 scope.intersection([tr.source_depot_id,tr.destination_depot_id]))]
         return Response(dict(routes=list(rows.values()), moves=links, history=history,
             plan_id=plan_id, allocations=list(groups.values()), as_of=timezone.now(),
-            duration=duration, can_plan=role!="DRIVER", date=str(day), slot=slot))
+            preview_only=day != timezone.localdate(),
+            duration=duration, can_plan=role in ("SUPER_ADMIN", "REGIONAL_MANAGER", "DEPOT_MANAGER"), date=str(day), slot=slot))
 
 
 class SmartRouteView(BalanceView):
