@@ -1,0 +1,176 @@
+"""Route-level planning. Keep observed demand separate from interval estimates."""
+from collections import defaultdict
+from math import ceil
+from types import SimpleNamespace
+
+from django.utils import timezone
+from ortools.sat.python import cp_model
+
+from machine_learning.demand_pipeline import (
+    TIME_SLOT_SHARES, load_or_train_best_bundle, predict_route_interval_demand,
+)
+from machine_learning.optimization_engine import ACTIVE_TRANSFER_STATES, compute_arc_metrics
+from .models import (
+    Bus, BusSchedule, BusTransfer, DepotDistance, Driver, Event, PassengerDemand,
+    PassengerRecord, Route, SystemOptimizationSetting,
+)
+
+DEPOTS = ("Harohalli", "Ramanagara")
+
+
+def occupancy(demand, capacity):
+    return round(100 * demand / capacity, 1) if capacity else None
+
+
+def snapshot(day, slot, *, ignore=None):
+    cfg = SystemOptimizationSetting.get_active()
+    routes = Route.objects.filter(is_active=True, depot__is_active=True,
+        depot__name__in=DEPOTS).select_related("depot", "operator").order_by("pk")
+    bundle = load_or_train_best_bundle() if PassengerRecord.objects.exists() else None
+    observations = {}
+    for record in PassengerDemand.objects.filter(
+        period_date=day, time_slot__in=["FULL_DAY", "ALL_DAY"] if slot == "FULL_DAY" else [slot],
+        granularity="DAILY" if slot == "FULL_DAY" else "HOURLY",
+        is_simulation=False, provenance__in=["ACTUAL_HISTORICAL", "TICKETING", "MANUAL_REPORT"]
+    ).order_by("pk"):
+        observations[record.route_id] = record
+
+    events = {}
+    for event in Event.objects.filter(is_simulation=False, status__in=["ACTIVE", "UPCOMING"],
+            start_datetime__date__lte=day, end_datetime__date__gte=day).prefetch_related("affected_routes"):
+        for route in event.affected_routes.all():
+            events[route.pk] = event
+    trips = defaultdict(list)
+    for schedule in BusSchedule.objects.filter(is_active=True,
+            day_type="WEEKEND" if day.weekday() >= 5 else "WEEKDAY").exclude(trip_status="CANCELLED"):
+        trips[schedule.route_id].append(schedule.trips_count)
+
+    reserved = BusTransfer.objects.filter(is_simulation=False,
+        lifecycle_status__in=ACTIVE_TRANSFER_STATES).exclude(pk=ignore)
+    outgoing = set(reserved.exclude(lifecycle_status="ACTIVE").values_list("assigned_buses", flat=True))
+    locked = set(reserved.values_list("assigned_buses", flat=True))
+    inbound = defaultdict(int)
+    for t in reserved.exclude(lifecycle_status="ACTIVE"):
+        inbound[t.destination_route_id] += t.buses_count
+    fleet = defaultdict(list)
+    for bus in Bus.objects.filter(is_simulation=False, status__in=["OPERATING", "AVAILABLE", "ALLOCATED_TEMP"]
+            ).exclude(pk__in=outgoing - {None}).order_by("pk"):
+        fleet[bus.current_route_id].append(bus)
+
+    rows = {}
+    for r in routes:
+        buses = [b for b in fleet[r.pk] if b.current_depot_id == r.depot_id]
+        prediction = predict_route_interval_demand(r, target_date=day, time_slot=slot,
+            bundle=bundle, event=events.get(r.pk))
+        observed = observations.get(r.pk)
+        demand = max(prediction["predicted_passengers"], observed.total_passengers if observed else 0)
+        runs = max(1, int(min(trips[r.pk] or [r.trips_per_bus_per_day]) * TIME_SLOT_SHARES[slot][0]))
+        capacity = sum(b.capacity for b in buses) * runs
+        unit = max(1, r.bus_capacity) * runs
+        minimum = max(1, cfg.min_route_service_buses, r.min_buses_required)
+        # Remove largest vehicles first so any subset of this size is safe.
+        spare = 0
+        remaining = capacity
+        for b in sorted(buses, key=lambda b: -b.capacity):
+            if len(buses) - spare <= minimum or remaining - b.capacity * runs < demand:
+                break
+            remaining -= b.capacity * runs
+            spare += 1
+        shortage = max(0, minimum - len(buses), ceil((demand - capacity) / unit))
+        status = ("Overcrowded" if demand > capacity else
+                  "Underutilized" if capacity and demand <= capacity * .7 else "Balanced")
+        rows[r.pk] = dict(id=r.pk, depot=r.depot.name, route=f"{r.code} · {r.name}",
+            observed=observed.total_passengers if observed else None,
+            provenance=observed.provenance if observed else None,
+            predicted=prediction["predicted_passengers"], model=prediction["model_used"],
+            event=events[r.pk].name if r.pk in events else None, demand=demand,
+            buses=len(buses), required=len(buses) + shortage - spare, trips=runs,
+            capacity=capacity, occupancy=occupancy(demand, capacity), status=status,
+            shortage=shortage, surplus=spare, pending=inbound[r.pk],
+            unmet=max(0, demand-capacity), wait=round(r.base_frequency_mins *
+                max(1, demand / max(1, capacity)) / 2, 1) if buses else None,
+            _route=r, _buses=[b for b in buses if b.pk not in locked and
+                b.original_depot_id == r.depot_id and b.status in ("AVAILABLE", "OPERATING")
+                and not (b.cooldown_until and b.cooldown_until > timezone.now())])
+    return rows
+
+
+def corridor(source, target, distances, cfg):
+    if source.operator_id != target.operator_id or source.service_type != target.service_type:
+        return None
+    pair = source.depot_id, target.depot_id
+    if pair[0] != pair[1] and (pair not in distances or not distances[pair].is_authorized_corridor):
+        return None
+    def node(r):
+        return SimpleNamespace(depot_id=r.depot_id, depot_name=r.depot.name)
+    return compute_arc_metrics(node(source), node(target), distances, cfg.fuel_cost_per_km_inr,
+                               cfg.driver_cost_per_hour_inr)
+
+
+def drivers(ignore=None):
+    busy = BusTransfer.objects.filter(is_simulation=False, lifecycle_status__in=ACTIVE_TRANSFER_STATES
+        ).exclude(pk=ignore).values_list("assigned_driver_id", flat=True)
+    return Driver.objects.filter(status="AVAILABLE", conductor_available=True,
+        assigned_bus=None).exclude(pk__in=set(busy)-{None}).order_by("pk")
+
+
+def optimize(rows, duration):
+    cfg = SystemOptimizationSetting.get_active()
+    distances = {(d.source_depot_id, d.destination_depot_id): d for d in DepotDistance.objects.all()}
+    model = cp_model.CpModel()
+    groups = defaultdict(list)
+    limits = {}
+    options = []
+    scores = []
+    crew = list(drivers())
+    for s in rows.values():
+        if s["status"] != "Underutilized" or not s["surplus"]:
+            continue
+        src = s["_route"]
+        local = [d for d in crew if d.current_depot_id == src.depot_id]
+        reserve = Bus.objects.filter(current_depot=src.depot, is_simulation=False,
+            status__in=["AVAILABLE", "RESERVED"], current_route=None).count()
+        if reserve < src.depot.min_reserve_buses:
+            continue
+        for t in rows.values():
+            need = t["shortage"] - t["pending"]
+            if need <= 0 or t["status"] != "Overcrowded":
+                continue
+            dst = t["_route"]
+            arc = corridor(src, dst, distances, cfg)
+            if not arc:
+                continue
+            hours = (duration + arc.travel_mins) / 60
+            for bus in s["_buses"]:
+                if bus.capacity < dst.bus_capacity or bus.operator_id != dst.operator_id:
+                    continue
+                # Group identical shifts. Assign individual drivers after solving.
+                for shift in sorted({d.max_shift_hours-d.shift_hours_today for d in local}):
+                    if shift < hours:
+                        continue
+                    x = model.new_bool_var("")
+                    for key, limit in [
+                        (("bus", bus.pk), 1), (("src", src.pk), s["surplus"]),
+                        (("dst", dst.pk), need),
+                        (("crew", src.depot_id, shift), sum(d.max_shift_hours-d.shift_hours_today == shift for d in local)),
+                    ]:
+                        groups[key].append(x)
+                        limits[key] = limit
+                    options.append((x, s, t, bus, shift, arc))
+                    scores.append(x * int(100000 + need*10000 + t["demand"]*10 +
+                        (t["wait"] or dst.base_frequency_mins)*100 - arc.cost_per_bus_inr - arc.travel_mins*10))
+    for key, variables in groups.items():
+        model.add(sum(variables) <= limits[key])
+    model.maximize(sum(scores))
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = 5
+    if solver.solve(model) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return []
+    moves = []
+    for x, s, t, bus, shift, arc in options:
+        if solver.value(x):
+            driver = next(d for d in crew if d.current_depot_id == bus.current_depot_id
+                          and d.max_shift_hours-d.shift_hours_today == shift)
+            crew.remove(driver)
+            moves.append((s, t, bus, driver, arc))
+    return moves
