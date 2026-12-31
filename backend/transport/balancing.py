@@ -1,6 +1,7 @@
 """Route-level planning. Keep observed demand separate from interval estimates."""
 from collections import defaultdict
 from math import ceil
+from datetime import timedelta
 from types import SimpleNamespace
 
 from django.utils import timezone
@@ -9,7 +10,7 @@ from ortools.sat.python import cp_model
 from machine_learning.demand_pipeline import (
     TIME_SLOT_SHARES, load_or_train_best_bundle, predict_route_interval_demand,
 )
-from machine_learning.optimization_engine import ACTIVE_TRANSFER_STATES, compute_arc_metrics
+from machine_learning.optimization_engine import ACTIVE_TRANSFER_STATES, compute_arc_metrics, _haversine_km, ArcMetrics
 from .models import (
     Bus, BusSchedule, BusTransfer, DepotDistance, Driver, Event, PassengerDemand,
     PassengerRecord, Route, SystemOptimizationSetting,
@@ -22,10 +23,10 @@ def occupancy(demand, capacity):
     return round(100 * demand / capacity, 1) if capacity else None
 
 
-def snapshot(day, slot, *, ignore=None):
+def snapshot(day, slot, *, ignore=None, smart=False):
     cfg = SystemOptimizationSetting.get_active()
     routes = Route.objects.filter(is_active=True, depot__is_active=True,
-        depot__name__in=DEPOTS).select_related("depot", "operator").order_by("pk")
+        **({} if smart else {"depot__name__in": DEPOTS})).select_related("depot", "operator").order_by("pk")
     bundle = load_or_train_best_bundle() if PassengerRecord.objects.exists() else None
     observations = {}
     for record in PassengerDemand.objects.filter(
@@ -35,11 +36,19 @@ def snapshot(day, slot, *, ignore=None):
     ).order_by("pk"):
         observations[record.route_id] = record
 
+    windows = list(TIME_SLOT_SHARES)[:-1]
+    rollover = slot in ("NIGHT", "FULL_DAY")
+    following = "MORNING_PEAK" if rollover else windows[windows.index(slot) + 1]
+    next_day = day + timedelta(days=int(rollover))
     events = {}
+    upcoming = {}
     for event in Event.objects.filter(is_simulation=False, status__in=["ACTIVE", "UPCOMING"],
-            start_datetime__date__lte=day, end_datetime__date__gte=day).prefetch_related("affected_routes"):
+            start_datetime__date__lte=next_day, end_datetime__date__gte=day).prefetch_related("affected_routes"):
         for route in event.affected_routes.all():
-            events[route.pk] = event
+            if timezone.localdate(event.start_datetime) <= day:
+                events[route.pk] = event
+            if timezone.localdate(event.end_datetime) >= next_day:
+                upcoming[route.pk] = event
     trips = defaultdict(list)
     for schedule in BusSchedule.objects.filter(is_active=True,
             day_type="WEEKEND" if day.weekday() >= 5 else "WEEKDAY").exclude(trip_status="CANCELLED"):
@@ -82,15 +91,29 @@ def snapshot(day, slot, *, ignore=None):
                 break
             remaining -= b.capacity * runs
             spare += 1
+        current_spare = spare
+        next_demand = None
+        if smart and spare:
+            next_demand = predict_route_interval_demand(
+                r, target_date=next_day, time_slot=following, bundle=bundle,
+                event=upcoming.get(r.pk))["predicted_passengers"]
+            next_runs = max(1, int(min(trips[r.pk] or [r.trips_per_bus_per_day])
+                                   * TIME_SLOT_SHARES[following][0]))
+            seats = sorted(b.capacity for b in buses if b.pk not in deployed)
+            while spare and sum(seats[:max(0, len(seats)-spare)]) * next_runs < next_demand:
+                spare -= 1
         shortage = max(0, minimum - len(buses), ceil((demand - capacity) / unit))
         status = ("Overcrowded" if demand > capacity else
-                  "Underutilized" if capacity and demand <= capacity * .7 else "Balanced")
+                  "Underutilized" if capacity and demand <= capacity * (.8 if smart else .7) else "Balanced")
         rows[r.pk] = dict(id=r.pk, depot=r.depot.name, route=f"{r.code} · {r.name}",
             observed=observed.total_passengers if observed else None,
             provenance=observed.provenance if observed else None,
             predicted=prediction["predicted_passengers"], model=prediction["model_used"],
             event=events[r.pk].name if r.pk in events else None, demand=demand,
-            buses=len(buses), required=len(buses) + shortage - spare, trips=runs,
+            origin=r.origin, destination=r.destination, minimum_buses=minimum,
+            frequency_minutes=r.base_frequency_mins,
+            max_headway=ceil(r.base_frequency_mins * max(minimum, r.scheduled_buses) / minimum), next_demand=next_demand,
+            next_window=following, buses=len(buses), required=len(buses) + shortage - current_spare, trips=runs,
             capacity=capacity, occupancy=occupancy(demand, capacity), status=status,
             shortage=shortage, surplus=spare, pending=inbound[r.pk],
             unmet=max(0, demand-capacity), wait=round(r.base_frequency_mins *
@@ -98,10 +121,13 @@ def snapshot(day, slot, *, ignore=None):
             _minimum=minimum, _route=r, _buses=[b for b in buses if b.pk not in locked and
                 b.original_depot_id == r.depot_id and b.status in ("AVAILABLE", "OPERATING")
                 and not (b.cooldown_until and b.cooldown_until > timezone.now())])
+        if smart:
+            row = rows[r.pk]
+            row["surplus"] = min(spare, len(row["_buses"]))
     return rows
 
 
-def corridor(source, target, distances, cfg):
+def corridor(source, target, distances, cfg, *, smart=False):
     if source.operator_id != target.operator_id or source.service_type != target.service_type:
         return None
     pair = source.depot_id, target.depot_id
@@ -109,8 +135,18 @@ def corridor(source, target, distances, cfg):
         return None
     def node(r):
         return SimpleNamespace(depot_id=r.depot_id, depot_name=r.depot.name)
-    return compute_arc_metrics(node(source), node(target), distances, cfg.fuel_cost_per_km_inr,
+    base = compute_arc_metrics(node(source), node(target), distances, cfg.fuel_cost_per_km_inr,
                                cfg.driver_cost_per_hour_inr)
+    if not smart:
+        return base
+    # Origin separation provides a lower bound when depot distance understates deadheading.
+    km = round(_haversine_km(source.origin_lat, source.origin_lng,
+                             target.origin_lat, target.origin_lng), 2)
+    if km <= base.distance_km:
+        return base
+    minutes = max(base.travel_mins, ceil(km * 60 / 40))
+    cost = km * cfg.fuel_cost_per_km_inr + minutes * cfg.driver_cost_per_hour_inr / 60
+    return ArcMetrics(km, minutes, round(cost, 2), base.corridor_name)
 
 
 def drivers(ignore=None):
@@ -124,7 +160,7 @@ def deployment_trips(row, duration):
     return min(row["trips"], duration // max(1, row["_route"].estimated_trip_mins))
 
 
-def optimize(rows, duration):
+def optimize(rows, duration, *, smart=False, scope=None):
     cfg = SystemOptimizationSetting.get_active()
     distances = {(d.source_depot_id, d.destination_depot_id): d for d in DepotDistance.objects.all()}
     model = cp_model.CpModel()
@@ -150,7 +186,9 @@ def optimize(rows, duration):
             if need <= 0 or t["status"] != "Overcrowded":
                 continue
             dst = t["_route"]
-            arc = corridor(src, dst, distances, cfg)
+            if scope is not None and not scope.intersection((src.depot_id, dst.depot_id)):
+                continue
+            arc = corridor(src, dst, distances, cfg, smart=smart)
             if not arc:
                 continue
             hours = (duration + arc.travel_mins) / 60
@@ -171,11 +209,12 @@ def optimize(rows, duration):
                         limits[key] = limit
                     options.append((x, s, t, bus, shift, arc))
                     scores.append(x * int(100000 + need*10000 + t["demand"]*10 +
-                        (t["wait"] or dst.base_frequency_mins)*100 - arc.cost_per_bus_inr - arc.travel_mins*10))
+                        (s["surplus"] * 100 if smart else 0) + (t["wait"] or dst.base_frequency_mins)*100 - arc.cost_per_bus_inr - arc.travel_mins*10))
     for key, variables in groups.items():
         model.add(sum(variables) <= limits[key])
     model.maximize(sum(scores))
     solver = cp_model.CpSolver()
+    solver.parameters.num_search_workers = 1
     solver.parameters.max_time_in_seconds = 5
     if solver.solve(model) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return []

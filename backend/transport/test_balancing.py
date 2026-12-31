@@ -121,3 +121,40 @@ class BalanceTests(TestCase):
         self.act(t, 0, "REQUEST_MODIFICATION", duration=180)
         self.assertEqual(t.balance["after"], 100)
         self.act(t, 0, "REQUEST_MODIFICATION", 400, duration=540)
+
+    smart = "/api/v2/reallocation/routes/"
+
+    def test_multi_source_review_and_conflict(self):
+        other = self.routes[2]
+        Bus.objects.create(registration_number="extra", current_route=other,
+            original_depot=other.depot, current_depot=other.depot,
+            operator=other.operator, status="OPERATING")
+        before = list(Bus.objects.order_by("id").values_list("current_route_id", flat=True))
+        preview = self.client.get(self.smart).json()
+        self.assertEqual(len(preview["allocations"]), 2)
+        for pair in preview["allocations"]:
+            self.assertEqual(pair["source"]["after_buses"], 1)
+            self.assertEqual(pair["destination"]["after_buses"], 3)
+            self.assertEqual(pair["destination"]["after_unmet"], 30)
+        self.assertEqual(self.client.post(self.smart, {"plan_id":"old"}).status_code,409)
+        self.assertFalse(BusTransfer.objects.exists())
+        payload = {"plan_id":preview["plan_id"]}
+        saved = self.client.post(self.smart, payload)
+        self.assertEqual(saved.status_code,200)
+        self.assertEqual(len(saved.json()["history"]),2)
+        self.assertEqual(self.client.post(self.smart,payload).status_code,409)
+        self.assertEqual(BusTransfer.objects.values("assigned_driver").distinct().order_by().count(),2)
+        self.assertEqual(before,list(Bus.objects.order_by("id").values_list("current_route_id",flat=True)))
+        self.assertFalse(self.client.get(self.url).json()["history"])
+
+    def test_next_peak_protects_donor_and_configured_depots(self):
+        self.routes[0].depot.name = "Another depot"
+        self.routes[0].depot.save()
+        with patch("transport.balancing.predict_route_interval_demand",
+                   side_effect=lambda r, **kw: dict(model_used="test",
+                      predicted_passengers=90 if r.code=="0" and kw["time_slot"]=="MIDDAY"
+                      else self.loads[int(r.code)])):
+            plan = self.client.get(self.smart, {"slot":"MORNING_PEAK"}).json()
+        self.assertEqual(plan["routes"][0]["depot"], "Another depot")
+        self.assertEqual(plan["routes"][0]["next_demand"],90)
+        self.assertFalse(plan["moves"])

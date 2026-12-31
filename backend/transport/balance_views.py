@@ -9,7 +9,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .balancing import DEPOTS, TIME_SLOT_SHARES, corridor, deployment_trips, drivers, occupancy, optimize, snapshot
+from .route_plans import reviewed_plan
+from .balancing import TIME_SLOT_SHARES, corridor, deployment_trips, drivers, occupancy, optimize, snapshot
 from .models import BusTransfer, Depot, DepotDistance, SystemOptimizationSetting
 from .notification_service import notify_transfer_recommended
 from .permissions import IsManagerOrAdminWriteAuthenticatedRead, get_user_profile, get_user_role
@@ -22,14 +23,18 @@ class Window(serializers.Serializer):
 
 
 def lock_depots():
-    list(Depot.objects.select_for_update().filter(name__in=DEPOTS).order_by("pk"))
+    list(Depot.objects.select_for_update().order_by("pk"))
 
 
-def propose(move, day, slot, duration, actor, parent=None, regional=False):
+def propose(move, day, slot, duration, actor, parent=None, regional=False, detail=None, plan_id=None):
     s, t, bus, driver, arc = move
     src, dst = s["_route"], t["_route"]
     reason = ("Demand normalized. Restore original route." if parent else
               f"{t['event'] or slot} forecast exceeds capacity. Source retains minimum service.")
+    if detail:
+        reason = detail["reason"]
+    if parent:
+        plan_id = parent.balance.get("plan_id")
     runs = t["trips"] if parent else deployment_trips(t, duration)
     transfer = BusTransfer.objects.create(
         transfer_code=f"BAL-{uuid4().hex}", source_depot=src.depot, destination_depot=dst.depot,
@@ -40,7 +45,7 @@ def propose(move, day, slot, duration, actor, parent=None, regional=False):
         required_buses_snapshot=t["required"], distance_km=arc.distance_km,
         estimated_travel_mins=arc.travel_mins, estimated_cost_inr=arc.cost_per_bus_inr,
         requires_regional_approval=regional or src.depot.region != dst.depot.region,
-        balance=dict(date=str(day), slot=slot, duration=duration,
+        balance=dict(plan_id=plan_id, detail=detail, date=str(day), slot=slot, duration=duration,
             source=s["depot"]+" / "+s["route"], destination=t["depot"]+" / "+t["route"],
             before=t["occupancy"], capacity=t["capacity"], trips=t["trips"],
             demand=t["demand"], seats=bus.capacity,
@@ -63,7 +68,7 @@ def check_dispatch(t, buses):
     today = timezone.localdate()
     if not t.is_fully_approved or str(today) != t.balance["date"] or len(buses) != 1:
         raise ValidationError("Check approvals, service date and assigned bus.")
-    rows = snapshot(today, t.balance["slot"], ignore=t.pk)
+    rows = snapshot(today, t.balance["slot"], ignore=t.pk, smart=bool(t.balance.get("plan_id")))
     s, dst = rows.get(t.source_route_id), rows.get(t.destination_route_id)
     b = buses[0]
     driver = drivers(t.pk).select_for_update().filter(pk=t.assigned_driver_id,
@@ -100,12 +105,12 @@ def restore():
             continue
         day = timezone.localdate()
         slot = parent.balance["slot"]
-        rows = snapshot(day, slot)
+        rows = snapshot(day, slot, smart=bool(parent.balance.get("plan_id")))
         s, t = rows.get(parent.destination_route_id), rows.get(parent.source_route_id)
         b = parent.assigned_buses.first()
         if not s or not t or not b or not safe_release(s, parent, b) or (b.cooldown_until and b.cooldown_until > now):
             continue
-        arc = corridor(s["_route"], t["_route"], distances(), cfg)
+        arc = corridor(s["_route"], t["_route"], distances(), cfg, smart=bool(parent.balance.get("plan_id")))
         if not arc:
             continue
         driver = next((d for d in drivers() if d.current_depot_id == parent.destination_depot_id
@@ -117,6 +122,7 @@ def restore():
 
 
 class BalanceView(APIView):
+    smart = False
     permission_classes = [IsManagerOrAdminWriteAuthenticatedRead]
 
     def get(self, request):
@@ -135,8 +141,7 @@ class BalanceView(APIView):
         duration = max(duration, cfg.min_assignment_duration_mins)
         if save and day != timezone.localdate():
             raise ValidationError("Only today's service can reserve vehicles.")
-        rows = snapshot(day, slot)
-        moves = optimize(rows, duration)
+        rows = snapshot(day, slot, smart=self.smart)
         role = get_user_role(request.user)
         profile = get_user_profile(request.user)
         scope = None
@@ -144,36 +149,51 @@ class BalanceView(APIView):
             scope = {profile.assigned_depot_id}
         elif role == "REGIONAL_MANAGER" and profile.managed_depots.exists():
             scope = set(profile.managed_depots.values_list("pk", flat=True))
+        moves = optimize(rows, duration, smart=self.smart, scope=scope)
         for r in rows.values():
             r.update(after_capacity=r["capacity"], after_buses=r["buses"])
         links = []
         for move in moves:
             s,t,b,driver,arc = move
-            if scope is not None and not scope.intersection([s["_route"].depot_id,t["_route"].depot_id]):
-                continue
-            if save:
-                propose(move, day, slot, duration, request.user,
-                        regional=len(moves)>=cfg.regional_approval_bus_threshold)
             links.append(dict(source=s["id"], destination=t["id"], cost=arc.cost_per_bus_inr,
                               minutes=arc.travel_mins))
             for row, sign in [(s,-1),(t,1)]:
                 row["after_capacity"] += sign*b.capacity*(row["trips"] if sign < 0 else deployment_trips(row, duration))
                 row["after_buses"] += sign
         for r in rows.values():
-            route = r.pop("_route")
-            r.pop("_buses")
-            r.pop("_minimum")
+            route = r["_route"]
             r["after_unmet"] = max(0,r["demand"]-r["after_capacity"])
             r["after_occupancy"] = occupancy(r["demand"],r["after_capacity"])
             r["after_wait"] = (round(route.base_frequency_mins * max(1,r["demand"]/max(1,r["after_capacity"]))
                 * max(1,r["buses"])/r["after_buses"]/2,1) if r["after_buses"] else None)
+        groups, plan_id = {}, None
+        if self.smart:
+            groups, plan_id = reviewed_plan(rows, moves, day, slot, duration)
+            if save and (not moves or data.get("plan_id") != plan_id):
+                return Response({"detail": "Plan changed. Refresh and review before submitting."}, status=409)
+        if save:
+            for move in moves:
+                s, t = move[:2]
+                propose(move, day, slot, duration, request.user,
+                        regional=len(moves)>=cfg.regional_approval_bus_threshold,
+                        detail=groups.get((s["id"], t["id"])), plan_id=plan_id)
+        for row in rows.values():
+            for key in ("_route", "_buses", "_minimum"):
+                row.pop(key)
         history = [dict(**tr.balance, id=tr.pk, status=tr.lifecycle_status, reason=tr.reason,
             source_id=tr.source_route_id, destination_id=tr.destination_route_id,
             source_ok=tr.source_approved, destination_ok=tr.destination_approved,
             regional=tr.requires_regional_approval, regional_ok=tr.regional_approved,
             count=tr.buses_count, predicted=tr.predicted_demand, cost=tr.estimated_cost_inr,
             minutes=tr.estimated_travel_mins) for tr in BusTransfer.objects.filter(
-                balance__isnull=False, is_simulation=False) if scope is None or
-                scope.intersection([tr.source_depot_id,tr.destination_depot_id])]
+                balance__isnull=False, is_simulation=False)
+                if bool(tr.balance.get("plan_id")) == self.smart and (scope is None or
+                scope.intersection([tr.source_depot_id,tr.destination_depot_id]))]
         return Response(dict(routes=list(rows.values()), moves=links, history=history,
+            plan_id=plan_id, allocations=list(groups.values()), as_of=timezone.now(),
             duration=duration, can_plan=role!="DRIVER", date=str(day), slot=slot))
+
+
+class SmartRouteView(BalanceView):
+    """All configured routes, reviewed multi-source plans and dedicated history."""
+    smart = True
