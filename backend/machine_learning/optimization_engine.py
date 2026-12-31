@@ -606,7 +606,8 @@ def materialize_allocation_plan(
                 Driver.objects.filter(
                     current_depot=src_depot,
                     status=DriverStatusChoices.AVAILABLE,
-                ).first()
+                ).exclude(assigned_transfers__balance__isnull=False,
+                          assigned_transfers__lifecycle_status__in=ACTIVE_TRANSFER_STATES).first()
                 if not is_simulation
                 else None
             )
@@ -712,6 +713,7 @@ def evaluate_post_peak_reallocation(
             "event",
         ).filter(
             is_simulation=is_simulation,
+            balance__isnull=True,
             lifecycle_status=TransferLifecycleChoices.ACTIVE,
         )
     )

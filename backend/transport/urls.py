@@ -1,6 +1,7 @@
 """URL routing for Smart Transport AI REST API."""
 
 from django.urls import path
+from .balance_views import BalanceView
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from .auth_views import (
@@ -96,6 +97,7 @@ urlpatterns = [
     path("v2/events/<int:event_id>/", EventDetailLifecycleView.as_view(), name="api-v2-event-detail"),
     path("v2/crowd/", CrowdMonitoringView.as_view(), name="api-v2-crowd"),
     path("v2/allocations/optimize/", DynamicAllocationOptimizeView.as_view(), name="api-v2-allocations-optimize"),
+    path("v2/reallocation/balance/", BalanceView.as_view()),
     path("v2/reallocation/evaluate/", AutomaticReallocationEvaluateView.as_view(), name="api-v2-reallocation-evaluate"),
     path("v2/transfers/", TransferListView.as_view(), name="api-v2-transfers"),
     path("v2/transfers/<int:transfer_id>/action/", TransferActionView.as_view(), name="api-v2-transfer-action"),

@@ -1238,6 +1238,7 @@ class TransferActionView(APIView):
                 stage=request.data.get("stage"),
                 comments=comments,
                 modified_buses_count=mod_count,
+                duration=request.data.get("duration"),
                 approve_all_stages=bool(request.data.get("approve_all_stages", False)),
             )
             return Response(result)

@@ -13,6 +13,8 @@ from .notification_service import notify_transfer_recommended, retry_notificatio
 @shared_task(name="transport.tasks.monitor_demand_and_reallocate_task")
 def monitor_demand_and_reallocate_task() -> dict:
     """Periodic background task monitoring active deployments and generating post-peak reallocation recommendations."""
+    from .balance_views import restore
+    returns = restore()
     result = evaluate_post_peak_reallocation(
         materialize=True,
         is_simulation=False,
@@ -20,7 +22,7 @@ def monitor_demand_and_reallocate_task() -> dict:
     )
     return {
         "evaluated": result["evaluated_active_transfers"],
-        "recommendations_created": result["recommendations_count"],
+        "recommendations_created": result["recommendations_count"] + returns,
     }
 
 

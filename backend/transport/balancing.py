@@ -67,7 +67,8 @@ def snapshot(day, slot, *, ignore=None):
         runs = max(1, int(min(trips[r.pk] or [r.trips_per_bus_per_day]) * TIME_SLOT_SHARES[slot][0]))
         capacity = sum(b.capacity for b in buses) * runs
         unit = max(1, r.bus_capacity) * runs
-        minimum = max(1, cfg.min_route_service_buses, r.min_buses_required)
+        minimum = max(1, cfg.min_route_service_buses, r.min_buses_required,
+                      ceil(r.scheduled_buses * r.operator.min_route_service_ratio))
         # Remove largest vehicles first so any subset of this size is safe.
         spare = 0
         remaining = capacity
@@ -142,7 +143,7 @@ def optimize(rows, duration):
                 continue
             hours = (duration + arc.travel_mins) / 60
             for bus in s["_buses"]:
-                if bus.capacity < dst.bus_capacity or bus.operator_id != dst.operator_id:
+                if bus.service_type != dst.service_type or bus.capacity < dst.bus_capacity or bus.operator_id != dst.operator_id:
                     continue
                 # Group identical shifts. Assign individual drivers after solving.
                 for shift in sorted({d.max_shift_hours-d.shift_hours_today for d in local}):

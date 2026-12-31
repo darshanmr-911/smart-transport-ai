@@ -114,6 +114,7 @@ def execute_transfer_decision(
     stage: str | None = None,
     comments: str = "",
     modified_buses_count: int | None = None,
+    duration=None,
     approve_all_stages: bool = False,
 ) -> dict[str, Any]:
     """Process APPROVE, REJECT, or REQUEST_MODIFICATION inside an atomic transaction."""
@@ -149,6 +150,20 @@ def execute_transfer_decision(
             if not allowed:
                 raise PermissionDenied(msg)
 
+        if transfer.balance:
+            if action_upper == "APPROVE":
+                if approve_all_stages or resolved_stage == "SUPER_ADMIN_OVERRIDE" or (
+                    resolved_stage != "REGIONAL_AUTHORIZATION" and role != UserRoleChoices.DEPOT_MANAGER
+                ):
+                    raise PermissionDenied("Separate depot manager approvals are required.")
+            if action_upper == "REQUEST_MODIFICATION":
+                if (transfer.is_return_transfer or modified_buses_count not in (None, 1)
+                        or type(duration) is not int or not
+                        SystemOptimizationSetting.get_active().min_assignment_duration_mins <= duration <= 540):
+                    raise ValidationError("Modify deployment minutes within shift limits, one bus per transfer.")
+                transfer.balance["duration"] = duration
+                transfer.source_approved = transfer.destination_approved = transfer.regional_approved = False
+                comments = f"{duration} minutes. {comments}"
         before_state = {
             "lifecycle_status": transfer.lifecycle_status,
             "buses_count": transfer.buses_count,
@@ -212,6 +227,8 @@ def execute_transfer_decision(
                 transfer.regional_approved = True
             elif resolved_stage == "SOURCE_DEPOT":
                 transfer.source_approved = True
+                if transfer.balance and transfer.source_depot_id == transfer.destination_depot_id:
+                    transfer.destination_approved = True
             elif resolved_stage == "DESTINATION_DEPOT":
                 transfer.destination_approved = True
             elif resolved_stage == "REGIONAL_AUTHORIZATION":
@@ -332,6 +349,9 @@ def execute_transfer_decision(
                 is_simulation=transfer.is_simulation,
             )
 
+            if transfer.balance:
+                return {"transfer": serialize_transfer(transfer), "alternative_transfers_generated": []}
+
             # Generate alternative OR-Tools plan from remaining eligible depots excluding the rejected source
             other_depots = Depot.objects.select_related("operator").filter(is_active=True).exclude(
                 id__in=[rejected_source_id, transfer.destination_depot_id]
@@ -433,6 +453,20 @@ def advance_transfer_execution(
         event_name = transfer.event.name if transfer.event else "Dynamic Fleet Operations"
         dest_label = transfer.destination_label or transfer.destination_depot.name
 
+        if transfer.balance:
+            from .balance_views import check_dispatch
+            if role == UserRoleChoices.DEPOT_MANAGER and get_user_profile(actor).assigned_depot_id not in (
+                    transfer.source_depot_id, transfer.destination_depot_id):
+                raise PermissionDenied("Only involved depots may execute.")
+            if role == UserRoleChoices.DRIVER and (not drv or drv.pk != transfer.assigned_driver_id):
+                raise PermissionDenied("Assigned driver required.")
+            if step == "DISPATCH":
+                check_dispatch(transfer, buses)
+            elif ((step in ("IN_TRANSIT", "ARRIVE") and before_status == "APPROVED")
+                  or (step == "ACTIVATE" and before_status != "ARRIVED")
+                  or (step == "CANCEL" and before_status not in ("PENDING_APPROVAL","APPROVED"))):
+                raise ValidationError("Follow dispatch, arrival and activation in sequence.")
+
         if step == "DISPATCH":
             if transfer.lifecycle_status != TransferLifecycleChoices.APPROVED:
                 raise ValidationError(
@@ -520,6 +554,8 @@ def advance_transfer_execution(
 
             for b in buses:
                 b.current_depot = transfer.destination_depot
+                if transfer.balance:
+                    b.current_route = transfer.destination_route
                 b.last_transfer_at = now
                 b.cooldown_until = transfer.cooldown_until
                 b.status = (

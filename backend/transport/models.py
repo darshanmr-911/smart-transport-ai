@@ -1057,6 +1057,7 @@ class AllocationRecommendation(models.Model):
 
 class BusTransfer(models.Model):
     """Transactional bus transfer record tracking the complete 10-stage approval & execution lifecycle."""
+    balance = models.JSONField(null=True, blank=True)
 
     transfer_code = models.CharField(max_length=48, unique=True)
     recommendation = models.ForeignKey(
