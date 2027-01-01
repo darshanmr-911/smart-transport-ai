@@ -215,6 +215,8 @@ The isolated benchmark trained on April 2025 through June 2026 and evaluated Jul
 | Ridge | 1102.23 | 1476.31 | 0.9626 |
 | Random Forest | 1043.93 | 1541.55 | 0.9593 |
 
+Most route-level months are synthetic, so these scores do not measure real forecasting skill. See the [depot-level forecast](depot_forecast.md) for a comparison on official totals.
+
 ## Fleet decisions and manager workflow
 
 Compute required buses separately for each destination by rounding passengers divided by capacity and trips upward. Subtract existing buses with a floor of zero. The SCIP integer solver assigns buses from eligible donors, protects minimum service, considers crew and operator restrictions and penalizes unmet demand by priority. Arc costs incorporate distance, travel time and operating cost. A recommendation is a plan. Operational materialization locks source depots in order, reads reservations and locks eligible physical buses. A concurrent change can reduce the actual assigned quantity.
